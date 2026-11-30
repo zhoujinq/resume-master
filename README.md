@@ -1,10 +1,18 @@
 # 简历工坊 Pro · resume-master
 
-**v3.3.0**｜MIT｜[项目预览](https://zhoujinq.github.io/resume-master/)｜[使用教程](https://zhoujinq.github.io/resume-master/tutorial.html)
+**v3.4.0**｜MIT｜[项目预览](https://zhoujinq.github.io/resume-master/)｜[使用教程](https://zhoujinq.github.io/resume-master/tutorial.html)
 
 给 AI Agent 使用的中文简历工作流。v3 把目标从“提供更多模板”改为“减少错误自由度”：一份事实基线、一份定向正文、一个 DOCX 排版源、一次 Microsoft Word 同源导出、一套真实产物验收。v3.3 在首个封板大版本后增加单文件微调 HTML，让用户自己改文字、粗体、颜色和 0.1pt 排版，并导出最新 Word／浏览器 PDF。
 
 封板前唯一视觉标准：**思源宋体＋思源黑体，强调色 #2F5BEA**。没有主题切换、字体覆盖、备用渲染器或第二条初始 PDF 路线。封板后的个人副本可以局部微调，但不覆盖封板原件。
+
+## 一键下载（不用 clone）
+
+- **完整包（zip，推荐）**：[直接下载](https://github.com/zhoujinq/resume-master/archive/refs/heads/main.zip) —— 解压后把整个 `resume-master` 文件夹交给支持 `SKILL.md` 的 Agent。
+- **Lite 单文件**：[直接下载](https://raw.githubusercontent.com/zhoujinq/resume-master/main/lite/%E6%96%87%E4%BB%B6%E7%89%88skill.md) —— 只想上传一个文件时用。
+- **在线微调样例／封板样例 DOCX／PDF／分步教程**：见 [使用教程](https://zhoujinq.github.io/resume-master/tutorial.html)。
+
+普通用户无需 clone、无需 pip；安装依赖与跑门禁的命令集中在教程的「工程师区」。
 
 ## 为什么推倒重来
 
@@ -22,9 +30,9 @@ v3 将 11 月 20—24 日的 16 类问题归并为八个根因：目标漂移、
 
 无旧简历、只有 JD 或零散经历也可以开始。个人主页、GitHub、Vibe Coding／其他项目、作品集和照片均为可选素材，不是好简历的默认组成；没有就省略，不生成空区或虚构内容。材料不足时一轮集中补问；只有 JD 时，JD 只决定素材优先级，不会变成你的经历。
 
-只想上传一个文件时，使用自包含的 [Lite 文件版](lite/文件版skill.md)。Lite 同样遵循 v3.3.0 的唯一视觉标准，但不承诺脚本和 Word 自动化一定可用。
+只想上传一个文件时，使用自包含的 [Lite 文件版](lite/文件版skill.md)。Lite 同样遵循 v3.4.0 的唯一视觉标准，但不承诺脚本和 Word 自动化一定可用。
 
-## v3.3.0 的八个核心机制
+## v3.4.0 的八个核心机制
 
 1. **证据台账**：每条 bullet 引用事实 ID；事实记录来源、确认状态、归属和可答辩说明。暂定事实不能进入终稿。
 2. **JD 差距映射**：区分已有证据与真实缺口，不生成虚构匹配分，不用 ATS 分数代替招聘判断。
@@ -145,4 +153,10 @@ python -m unittest discover -s tests -p "test_*.py" -v
 - 不做 ATS 打分、自动投递、招聘平台对接、面试题库，不承诺面试或录用结果。
 - 没有 Microsoft Word 时，PDF 双导出和 Word 编辑—撤销必须保持 `NOT_RUN`，不能换第二条路线冒充完成。
 - 公开样例和测试全部虚构；真实姓名、联系方式、公司、客户、内部指标、照片和本机路径不得进入公开仓库。
-- Git 历史保留旧版本用于回滚；活跃代码、样例、Skill 与项目页面只维护 v3.3.0 的封板前生产标准与封板后派生微调层。
+- Git 历史保留旧版本用于回滚；活跃代码、样例、Skill 与项目页面只维护 v3.4.0 的封板前生产标准与封板后派生微调层。
+
+## v3.4.0 变更
+
+- 新增品牌 logo 与 favicon，预览页与教程页统一标识（`docs/assets/logo.svg`）。
+- 使用教程改为一站式傻瓜入口：完整包／Lite／在线微调样例／封板成品均提供直接下载或打开链接，普通用户免 clone、免 pip；开发者命令折叠到「工程师区」。
+- 版本号 bump 至 v3.4.0；封板前生产标准与验收口径沿用 v3.3.0，历史设计／需求文档保留 v3.3.0 命名。详见 [release-v3.4.0](docs/release-v3.4.0.md)。

@@ -1,4 +1,4 @@
-/* resume-master v3.3.0 editor runtime. No network dependency. */
+/* resume-master v3.4.0 editor runtime. No network dependency. */
 (function (root, factory) {
   const api = factory();
   if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -198,7 +198,7 @@
     const source = input && typeof input === "object" ? input : {};
     const result = {
       schema: "resume-editor-state/v1",
-      revision: String(source.revision || "v3.3.0-微调.1").slice(0, 60),
+      revision: String(source.revision || "v3.4.0-微调.1").slice(0, 60),
       accent: normalizeColor(source.accent, "#2F5BEA"),
       base: source.base && typeof source.base === "object" ? {
         yamlSha256: String(source.base.yamlSha256 || ""), pdfSha256: String(source.base.pdfSha256 || ""),
@@ -439,7 +439,7 @@
     const contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + (photoInfo ? '<Default Extension="' + photoInfo.extension + '" ContentType="image/' + (photoInfo.extension === "jpg" ? "jpeg" : "png") + '"/>' : "") + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>';
     const documentRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + relationships.items.map(function (item) { return '<Relationship Id="' + item.id + '" Type="' + item.type + '" Target="' + xmlEscape(item.target) + '"' + (item.mode ? ' TargetMode="' + item.mode + '"' : "") + "/>"; }).join("") + "</Relationships>";
     const rootRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>';
-    const core = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>封板后微调简历</dc:title><dc:creator>resume-master v3.3.0</dc:creator><cp:lastModifiedBy>resume-master v3.3.0</cp:lastModifiedBy><dc:description>派生编辑；YAML ' + xmlEscape(state.base.yamlSha256 || "") + "；PDF " + xmlEscape(state.base.pdfSha256 || "") + "</dc:description></cp:coreProperties>";
+    const core = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>封板后微调简历</dc:title><dc:creator>resume-master v3.4.0</dc:creator><cp:lastModifiedBy>resume-master v3.4.0</cp:lastModifiedBy><dc:description>派生编辑；YAML ' + xmlEscape(state.base.yamlSha256 || "") + "；PDF " + xmlEscape(state.base.pdfSha256 || "") + "</dc:description></cp:coreProperties>";
     zip.file("[Content_Types].xml", contentTypes);
     zip.file("_rels/.rels", rootRels);
     zip.file("word/document.xml", documentXml);

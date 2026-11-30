@@ -37,7 +37,7 @@ class V3SingleRouteContractTest(unittest.TestCase):
             self.assertIn("思源宋体", text, relative)
             self.assertIn("思源黑体", text, relative)
             self.assertIn("#2F5BEA", text, relative)
-            self.assertIn("v3.3.0", text, relative)
+            self.assertIn("v3.4.0", text, relative)
         html = read("docs/index.html")
         self.assertNotIn("三种气质", html)
         self.assertNotIn("只有一个版本", html)

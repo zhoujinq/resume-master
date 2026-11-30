@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="简历工坊 Pro">
+  <rect x="2" y="2" width="60" height="60" rx="8" fill="#2F5BEA"/>
+  <rect x="6.5" y="6.5" width="51" height="51" rx="5" fill="none" stroke="#FBFAF6" stroke-opacity=".35"/>
+  <path d="M20 14h16l10 10v26H20z" fill="#FBFAF6"/>
+  <path d="M36 14l10 10H36z" fill="#D8E0FB"/>
+  <path d="M25 35l6 6 10-13" fill="none" stroke="#2F5BEA" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

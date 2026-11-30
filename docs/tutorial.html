@@ -3,32 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>使用教程 · 简历工坊 Pro v3.3.0</title>
-<meta name="description" content="简历工坊 Pro v3.3.0 的分步使用教程：从交给 Agent、建立事实台账、JD 定向、Word 双导出与真实 QA，到封板后单文件微调与导出。">
+<title>使用教程 · 简历工坊 Pro v3.4.0</title>
+<meta name="description" content="简历工坊 Pro v3.4.0 傻瓜式使用教程：一键下载完整包或 Lite 单文件，无需 clone、无需装环境；含直接下载链接、在线微调样例与八步上手。">
+<link rel="icon" type="image/svg+xml" href="assets/logo.svg">
 <style>
-:root{--paper:#f4f1e9;--surface:#fbfaf6;--ink:#191b1f;--body:#353b44;--muted:#6c706f;--line:#d8d5cc;--accent:#2f5bea;--soft:#e8edfc;--warn:#9a642c;--serif:"Noto Serif SC","Source Han Serif SC","思源宋体",serif;--sans:"Noto Sans SC","Source Han Sans SC","思源黑体","Microsoft YaHei",sans-serif;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
+:root{--paper:#f4f1e9;--surface:#fbfaf6;--ink:#191b1f;--body:#353b44;--muted:#6c706f;--line:#d8d5cc;--accent:#2f5bea;--soft:#e8edfc;--warn:#9a642c;--serif:"Noto Serif SC","Source Han Serif SC","思源宋体",serif;--sans:"Noto Sans SC","Source Han Sans SC","思源黑体","Microsoft YaHei",sans-serif;--code:ui-monospace,"SFMono-Regular",Consolas,monospace}
 *{box-sizing:border-box}html{scroll-behavior:smooth}html,body{overflow-x:hidden}
 body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.75;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}a:hover{color:var(--accent)}
 .wrap{width:min(1180px,calc(100% - 64px));margin:auto}
 .eyebrow{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-variant-numeric:tabular-nums}
 .top{display:flex;justify-content:space-between;align-items:center;padding:26px 0;border-bottom:1px solid var(--line)}
-.brand{font-family:var(--serif);font-weight:700;letter-spacing:.04em}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--serif);font-weight:700;letter-spacing:.04em}
+.logo{width:30px;height:30px;display:block;flex:0 0 auto}
 .nav{display:flex;gap:26px;font-size:13px;color:var(--muted)}
 .hero{padding:64px 0 48px}
 .hero h1{font-family:var(--serif);font-size:clamp(38px,4.6vw,60px);line-height:1.18;letter-spacing:-.03em;margin:18px 0 22px}
 .hero h1 span{color:var(--accent)}
-.lede{font-size:17px;line-height:1.9;color:var(--body);max-width:720px}
+.lede{font-size:17px;line-height:1.9;color:var(--body);max-width:760px}
 .actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
 .button{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;border:1px solid var(--ink);font-size:14px;font-weight:600}
 .button.primary{background:var(--ink);color:#fff}.button.primary:hover{background:var(--accent);border-color:var(--accent);color:#fff}
 .button.secondary{background:transparent}
+.button.blue{background:var(--accent);border-color:var(--accent);color:#fff}.button.blue:hover{background:#2448c4}
 .contract{margin-top:30px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 .contract b{color:var(--ink)}
 section{padding:56px 0;border-bottom:1px solid var(--line)}
 .section-head{display:grid;grid-template-columns:260px 1fr;gap:50px;margin-bottom:30px}
 .section-head h2{font-family:var(--serif);font-size:28px;line-height:1.35;margin:8px 0}
-.section-head p{margin:8px 0;color:var(--body);max-width:720px}
+.section-head p{margin:8px 0;color:var(--body);max-width:760px}
+.dl{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line)}
+.dlcard{background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:10px}
+.dlcard .tag{font-size:12px;color:var(--accent);font-variant-numeric:tabular-nums}
+.dlcard h3{font-size:16px;margin:0}
+.dlcard p{font-size:13px;color:var(--muted);margin:0;flex:1}
+.dlcard a{align-self:flex-start;border-bottom:1px solid var(--accent);color:var(--accent);font-size:14px;font-weight:600}
 .pipeline{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line)}
 .pstep{background:var(--surface);padding:18px 20px}
 .pstep .n{font-size:12px;color:var(--accent);font-variant-numeric:tabular-nums}
@@ -44,89 +53,104 @@ section{padding:56px 0;border-bottom:1px solid var(--line)}
 .sb ul{margin:6px 0;padding-left:20px}
 .sb li{font-size:14px;margin:5px 0;color:var(--body)}
 .copybox{display:flex;align-items:stretch;border:1px solid var(--line);background:var(--surface);margin:8px 0}
-.copybox pre{flex:1;min-width:0;margin:0;padding:12px 14px;font-family:var(--mono);font-size:13px;line-height:1.7;white-space:pre-wrap;word-break:break-all;color:var(--body)}
+.copybox pre{flex:1;min-width:0;margin:0;padding:12px 14px;font-family:var(--code);font-size:13px;line-height:1.7;white-space:pre-wrap;word-break:break-all;color:var(--body)}
 .copybox button{flex:0 0 auto;border:none;border-left:1px solid var(--line);background:var(--soft);color:var(--accent);padding:0 16px;font-size:13px;font-weight:600;cursor:pointer;font-family:var(--sans)}
 .copybox button:hover{background:#dbe4fb}
 .copybox button.ok{background:var(--accent);color:#fff}
 .note{border-left:3px solid var(--accent);background:var(--soft);padding:12px 16px;font-size:14px;margin:14px 0;color:var(--body)}
 .note.warn{border-left-color:var(--warn);background:#f3e8da}
 .note b{color:var(--ink)}
+.note a{color:var(--accent);border-bottom:1px solid var(--accent)}
+details{border:1px solid var(--line);background:var(--surface);padding:16px 20px;margin:14px 0}
+details summary{cursor:pointer;font-weight:600;font-size:15px}
+details .inner{margin-top:12px}
 .opposition{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line)}
 .objection{background:var(--surface);padding:22px}
 .objection h3{font-size:15px;margin:0 0 8px}
 .objection p{font-size:13px;color:var(--muted);margin:0}
 footer{padding:34px 0 50px;color:var(--muted);font-size:12px}
-.footer-row{display:flex;justify-content:space-between;gap:24px}
+.footer-row{display:flex;justify-content:space-between;gap:24px;align-items:center}
 .footer-row b{color:var(--ink);font-variant-numeric:tabular-nums}
-@media(max-width:900px){.wrap{width:min(100% - 36px,720px)}.section-head{grid-template-columns:1fr;gap:8px}.pipeline{grid-template-columns:repeat(2,1fr)}.nav{display:none}.sb{grid-template-columns:48px 1fr;gap:16px}}
-@media(max-width:560px){.hero h1{font-size:34px}.lede{font-size:15.5px}.pipeline,.opposition{grid-template-columns:1fr}.sb{grid-template-columns:1fr;gap:6px}.sb .n{font-size:24px}.footer-row{display:block}.copybox{flex-direction:column}.copybox button{border-left:none;border-top:1px solid var(--line);min-height:40px}}
+.footer-brand{display:flex;align-items:center;gap:8px}
+.footer-brand img{width:20px;height:20px}
+@media(max-width:900px){.wrap{width:min(100% - 36px,720px)}.section-head{grid-template-columns:1fr;gap:8px}.pipeline,.dl{grid-template-columns:repeat(2,1fr)}.nav{display:none}.sb{grid-template-columns:48px 1fr;gap:16px}}
+@media(max-width:560px){.hero h1{font-size:34px}.lede{font-size:15.5px}.pipeline,.dl,.opposition{grid-template-columns:1fr}.sb{grid-template-columns:1fr;gap:6px}.sb .n{font-size:24px}.footer-row{display:block}.copybox{flex-direction:column}.copybox button{border-left:none;border-top:1px solid var(--line);min-height:40px}}
 </style>
 </head>
 <body>
 <header class="wrap top">
-  <a class="brand" href="index.html">简历工坊 Pro</a>
-  <nav class="nav" aria-label="页面导航"><a href="index.html#method">方法</a><a href="index.html#editor">封板后微调</a><a href="index.html#qa">真实验收</a><a href="editor.html">微调样例</a><a href="https://github.com/zhoujinq/resume-master">GitHub ↗</a></nav>
-  <span class="eyebrow">v3.3.0 · 使用教程</span>
+  <a class="brand" href="index.html"><img class="logo" src="assets/logo.svg" alt="简历工坊 Pro 标识">简历工坊 Pro</a>
+  <nav class="nav" aria-label="页面导航"><a href="#download">一键下载</a><a href="#s1">八步上手</a><a href="#s7">微调</a><a href="#s8">验收</a><a href="#dev">工程师区</a><a href="index.html">项目预览</a></nav>
+  <span class="eyebrow">v3.4.0 · 使用教程</span>
 </header>
 
 <main class="wrap">
   <div class="hero">
-    <div class="eyebrow">Step by step · 一份事实，一条生产链</div>
-    <h1>从材料到成品，<br><span>八步走完。</span></h1>
-    <p class="lede">这是简历工坊 Pro v3.3.0 的上手教程。你负责提供真实事实与最终拍板；技能负责事实台账、JD 定向、克制写作、唯一 Word 生产链和真实验收。封板之后，最后一点文字与呼吸感交给你自己在单文件微调台里改。每一步都写清「你说什么 / 它做什么 / 你核对什么」。</p>
+    <div class="eyebrow">No clone · No setup · 点链接就开始</div>
+    <h1>不用 clone、不用装环境，<br><span>点链接就开始。</span></h1>
+    <p class="lede">这是简历工坊 Pro v3.4.0 的傻瓜式上手页。所有你需要的东西——完整包、Lite 单文件、在线微调样例、封板成品——都在下面，点一下直接下载或打开，<b>不需要去 GitHub 翻代码、不需要 clone、不需要装 Python</b>。下载后把文件夹交给支持 SKILL.md 的 Agent，说一句话即可开始。</p>
     <div class="actions">
-      <a class="button primary" href="#s1">从第 1 步开始</a>
-      <a class="button secondary" href="editor.html">先在线玩微调样例</a>
-      <a class="button secondary" href="index.html">返回项目预览</a>
+      <a class="button blue" href="https://github.com/zhoujinq/resume-master/archive/refs/heads/main.zip">下载完整包（zip）</a>
+      <a class="button secondary" href="https://raw.githubusercontent.com/zhoujinq/resume-master/main/lite/%E6%96%87%E4%BB%B6%E7%89%88skill.md">下载 Lite 单文件</a>
+      <a class="button secondary" href="editor.html">在线微调样例</a>
     </div>
     <div class="contract">唯一视觉标准　<b>思源宋体＋思源黑体</b>　·　强调色 <b>#2F5BEA</b><br>唯一产物路线　事实 YAML → DOCX → Microsoft Word PDF　·　PDF 双导出与 Word 编辑撤销需要 Windows Microsoft Word</div>
   </div>
 
-  <section style="border-top:none;padding-top:8px">
-    <div class="section-head"><div><div class="eyebrow">00 / Overview</div><h2>先看整条路。</h2></div><p>安装一次，之后每次求职走「给材料 → 台账与定向 → 写作与对账 → Word 双导出与 QA → 封板后微调 → 验收」。没有旧简历、只有 JD 或零散经历也能开始。</p></div>
+  <section id="download" style="border-top:none;padding-top:8px">
+    <div class="section-head"><div><div class="eyebrow">00 / Downloads</div><h2>你要的东西，<br>全在这里。</h2></div><p>按你的情况选一个即可。普通用户只需要「完整包」或「Lite 单文件」二选一；想先看看成品长什么样，点样例 DOCX／PDF；想不装任何东西先玩，点在线微调样例。</p></div>
+    <div class="dl">
+      <div class="dlcard"><span class="tag">推荐 · 完整功能</span><h3>完整包（zip）</h3><p>含 Skill、脚本、参考与样例。下载后解压，把整个文件夹交给 Agent。无需 git／clone。</p><a href="https://github.com/zhoujinq/resume-master/archive/refs/heads/main.zip">直接下载 zip ↓</a></div>
+      <div class="dlcard"><span class="tag">最简 · 单文件</span><h3>Lite 单文件</h3><p>只想上传一个文件时用。同一视觉标准；不承诺脚本与 Word 自动化。若浏览器打开是文本，Ctrl+S 另存为 .md。</p><a href="https://raw.githubusercontent.com/zhoujinq/resume-master/main/lite/%E6%96%87%E4%BB%B6%E7%89%88skill.md">直接下载 Lite ↓</a></div>
+      <div class="dlcard"><span class="tag">零安装 · 先体验</span><h3>在线微调样例</h3><p>不装任何东西，在浏览器里改文字、加粗、变色、0.1pt 排版，感受封板后微调台。</p><a href="editor.html">打开在线样例 ↗</a></div>
+      <div class="dlcard"><span class="tag">看成品</span><h3>封板样例 DOCX</h3><p>公开虚构一页样例的可编辑 Word 源，看看最终交付长什么样。</p><a href="assets/sample-v3.docx">下载 DOCX ↓</a></div>
+      <div class="dlcard"><span class="tag">看成品</span><h3>封板样例 PDF</h3><p>由同一 DOCX 经 Microsoft Word 导出的同源 PDF。</p><a href="assets/sample-v3.pdf">下载 PDF ↓</a></div>
+      <div class="dlcard"><span class="tag">看验收</span><h3>样例 QA 报告</h3><p>公开样例的真实验收状态：PASS／WARN／NOT_RUN／N/A 如实区分。</p><a href="assets/qa-v3.md">查看 QA ↗</a></div>
+    </div>
+    <div class="note"><b>解压后怎么用：</b>zip 解压得到 <b>resume-master</b> 文件夹（里面有 SKILL.md）。把整个文件夹交给支持 SKILL.md 的 Agent，或只上传 Lite 单文件，然后说第 2 步的启动话术。<b>全程不需要 clone、不需要 pip。</b></div>
+  </section>
+
+  <section>
+    <div class="section-head"><div><div class="eyebrow">01 / Overview</div><h2>八步整条路。</h2></div><p>下载一次，之后每次求职走「交给 Agent → 给材料 → 台账与定向 → 写作与对账 → Word 双导出与 QA → 微调 → 验收」。没有旧简历、只有 JD 或零散经历也能开始。</p></div>
     <div class="pipeline">
-      <div class="pstep"><span class="n">01–02</span><h3>交给 Agent</h3><p>整文件夹或 Lite 单文件，说启动话术</p></div>
+      <div class="pstep"><span class="n">01–02</span><h3>下载并交给 Agent</h3><p>点链接下载，解压，说启动话术</p></div>
       <div class="pstep"><span class="n">03–04</span><h3>事实与定向</h3><p>给材料，建台账，JD 差距分开</p></div>
       <div class="pstep"><span class="n">05–06</span><h3>写作与产物</h3><p>审计对账，Word 双导出，真实 QA</p></div>
-      <div class="pstep"><span class="n">07–08</span><h3>微调与验收</h3><p>单文件改文字格式，导出并核对</p></div>
+      <div class="pstep"><span class="n">07–08</span><h3>微调与验收</h3><p>在线改文字格式，导出并核对</p></div>
     </div>
     <div class="note"><b>交互逻辑一句话：</b>脚本与门禁只证明「可追溯、可检查」，不证明事实真实；事实真实性、归属语义和最终投递，始终由你确认与拍板。</div>
   </section>
 
-  <section id="start">
-    <div class="section-head"><div><div class="eyebrow">01 / Setup</div><h2>第 1–2 步：<br>交给 Agent 并启动。</h2></div><p>本技能面向支持 <b>SKILL.md</b> 的 Agent。不想装整文件夹时，可用自包含的 Lite 单文件版。</p></div>
+  <section id="steps">
+    <div class="section-head"><div><div class="eyebrow">02 / Step by step</div><h2>第 1–6 步：<br>从下载到成品。</h2></div><p>每步写清「你说什么 / 它做什么 / 你核对什么」。话术可一键复制。</p></div>
 
     <div class="sb" id="s1">
       <div class="n">1</div>
       <div>
-        <h3>把技能交给 Agent</h3>
-        <p class="role you">你说 / 你做</p>
-        <p>下载或 clone 仓库，把<b>整个 resume-master 文件夹</b>交给支持 SKILL.md 的 Agent；或只上传 <b>lite/文件版skill.md</b> 单文件。Lite 遵循同一视觉标准，但不承诺脚本与 Word 自动化一定可用。</p>
+        <h3>点链接下载，解压</h3>
+        <p class="role you">你做</p>
+        <p>点上方「<a href="https://github.com/zhoujinq/resume-master/archive/refs/heads/main.zip" style="color:var(--accent);border-bottom:1px solid var(--accent)">下载完整包（zip）</a>」，浏览器直接下载，<b>不用 clone</b>。解压得到 resume-master 文件夹。只想传一个文件就改下「Lite 单文件」。</p>
         <p class="role check">你核对</p>
-        <ul><li>Agent 能读到 SKILL.md；整文件夹版保留 scripts／references／examples 以便跑门禁。</li></ul>
+        <ul><li>解压后的文件夹第一层有 <b>SKILL.md</b>（完整包）；或拿到一个 .md 文件（Lite）。</li></ul>
       </div>
     </div>
 
     <div class="sb" id="s2">
       <div class="n">2</div>
       <div>
-        <h3>说启动话术</h3>
+        <h3>交给 Agent，说启动话术</h3>
         <p class="role you">你说（可复制）</p>
         <div class="copybox"><pre id="p-start">请使用 resume-master 优化我的简历。先建立事实证据台账，再按 JD 定向正文；不要编造数字或把团队成果写成我个人成果。最后交付可编辑 DOCX、Microsoft Word 同源 PDF 和完整 QA。</pre><button data-copy="p-start">复制</button></div>
         <p class="role ai">它做什么</p>
-        <p>进入唯一生产链：事实入库 → JD 定向 → 写作审计 → Word 双导出 → 真实 QA，而不是先挑模板。</p>
+        <p>读取 SKILL.md，进入唯一生产链：事实入库 → JD 定向 → 写作审计 → Word 双导出 → 真实 QA，而不是先挑模板。</p>
       </div>
     </div>
-  </section>
-
-  <section id="produce">
-    <div class="section-head"><div><div class="eyebrow">02 / Evidence &amp; production</div><h2>第 3–6 步：<br>事实、定向、写作与产物。</h2></div><p>这四步是封板前的生产链。每一步都有门禁，你的核对集中在「归属、确认状态、数字不增删、QA 状态」。</p></div>
 
     <div class="sb" id="s3">
       <div class="n">3</div>
       <div>
         <h3>给材料</h3>
-        <p class="role you">你说 / 你做</p>
+        <p class="role you">你做</p>
         <p>发旧简历、目标 JD 或零散经历。个人主页、GitHub、项目、作品集、照片都<b>可选</b>：没有就省略，不生成空链接行或空章节。材料不足时它会<b>一轮集中补问</b>；只有 JD 时，JD 只决定素材优先级，不会变成你的经历。</p>
         <p class="role check">你核对</p>
         <ul><li>提交前移除真实隐私敏感信息；公开样例与测试全部虚构。</li></ul>
@@ -149,7 +173,7 @@ footer{padding:34px 0 50px;color:var(--muted);font-size:12px}
       <div>
         <h3>写作审计＋改前改后对账</h3>
         <p class="role ai">它做什么</p>
-        <p>结构套话审计（铺垫、夸大、无名权威、抽象三连等）：弱信号只 WARN，对话残留／猜测事实才强阻断。纯润色只允许 bullet.text 变化，<b>数字词元不得增删</b>；机械对账后仍保留人工语义复核。</p>
+        <p>结构套话审计：弱信号只 WARN，对话残留／猜测事实才强阻断。纯润色只允许 bullet.text 变化，<b>数字词元不得增删</b>；机械对账后仍保留人工语义复核。</p>
         <p class="role check">你核对</p>
         <ul><li>「独立」改「协助」这类归属语义即使数字没变也要人工复核。</li><li>不输出 AI 概率、人味百分比或伪精确写作分。</li></ul>
       </div>
@@ -158,30 +182,28 @@ footer{padding:34px 0 50px;color:var(--muted);font-size:12px}
     <div class="sb" id="s6">
       <div class="n">6</div>
       <div>
-        <h3>Word 双导出＋真实 QA</h3>
+        <h3>收 DOCX＋Word 同源 PDF＋QA</h3>
         <p class="role ai">它做什么</p>
         <p>同一份 DOCX 由 Microsoft Word 导出同源 PDF；QA 检查全文一致、文本层、实际字体字号、颜色、链接、照片坐标、越界、逐页视觉、重复导出像素差与真实 Word 编辑—撤销。</p>
         <p class="role check">你核对</p>
         <ul><li>状态如实区分 PASS／WARN／FAIL／NOT_RUN／N/A；核心通过不代表严格全过。</li><li>没有 Word 时，PDF 双导出与编辑撤销保持 NOT_RUN，不宣称完整封板。</li></ul>
-        <div class="note warn"><b>环境提醒：</b>PDF 导出需要 Windows Microsoft Word；只生成 DOCX 不需要 Word。脚本不安装字体、不改注册表或 Word 全局选项。</div>
+        <div class="note warn"><b>环境提醒：</b>PDF 导出需要 Windows Microsoft Word；只生成 DOCX 不需要 Word。想先看成品可下载上方<a href="assets/sample-v3.pdf">样例 PDF</a>／<a href="assets/sample-v3.docx">样例 DOCX</a>。</div>
       </div>
     </div>
   </section>
 
   <section id="tune">
-    <div class="section-head"><div><div class="eyebrow">03 / Post-freeze</div><h2>第 7 步：<br>封板后，自己微调。</h2></div><p>首个封板大版本的 DOCX、PDF 与合格 QA 完成后，才派生离线单文件微调台。原封板文件不覆盖，你的微调另存副本。</p></div>
+    <div class="section-head"><div><div class="eyebrow">03 / Post-freeze</div><h2>第 7 步：<br>封板后，自己微调。</h2></div><p>封板 DOCX、PDF 与合格 QA 完成后，才派生单文件微调台。原封板文件不覆盖，你的微调另存副本。<b>普通用户直接用在线样例体验即可，无需跑脚本。</b></p></div>
     <div class="sb" id="s7">
       <div class="n">7</div>
       <div>
-        <h3>打开微调台，改文字与呼吸感</h3>
-        <p class="role you">你说 / 你做</p>
-        <p>用 <b>scripts/editor.py</b> 从封板产物派生 HTML，或直接打开在线样例体验。在页面里：直接改文字、Ctrl+B 加粗、选区变色；字号／行距／段后距按 <b>0.1pt</b> 调整（当前段／同类／全文三级）。自动保存之外，<b>下载 JSON 备份</b>。</p>
-        <div class="copybox"><pre id="p-editor">python scripts/editor.py resume.yaml --pdf resume.pdf --docx resume.docx --qa qa.json -o resume-editor.html</pre><button data-copy="p-editor">复制</button></div>
+        <h3>改文字与呼吸感，再导出</h3>
+        <p class="role you">你做</p>
+        <p>打开<a href="editor.html" style="color:var(--accent);border-bottom:1px solid var(--accent)">在线微调样例</a>（或让 Agent 用 scripts/editor.py 从你的封板产物派生）。在页面里：直接改文字、Ctrl+B 加粗、选区变色；字号／行距／段后距按 <b>0.1pt</b> 调整（当前段／同类／全文）。自动保存之外，<b>下载 JSON 备份</b>。</p>
         <p class="role ai">它做什么</p>
         <p>Word 导出以封板 DOCX 为模板原位更新，保留可编辑文字、链接与照片；PDF 按钮打印当前页面。可能增页与数字修改会提醒。</p>
         <p class="role check">你核对</p>
         <ul><li>HTML／浏览器 PDF 支持 0.1pt；DOCX 字号只能存 0.5pt，取整会明确提示。</li><li>导出的是最新状态，不是旧稿；备份不串稿。</li></ul>
-        <div class="note"><b>先体验：</b>不想跑脚本可直接打开 <a href="editor.html" style="color:var(--accent);border-bottom:1px solid var(--accent)">在线虚构微调样例</a>，感受改文字、加粗、变色与 0.1pt 调整。</div>
       </div>
     </div>
   </section>
@@ -199,8 +221,8 @@ footer{padding:34px 0 50px;color:var(--muted);font-size:12px}
           <li>建议：照片建议像素、末页留白、PDF 体积、真实 JD 缺口提醒（WARN 如实保留）。</li>
           <li>页数不是硬指标：不为凑页删字缩字号，也不为填满加无效内容。</li>
         </ul>
-        <p class="role you">你说 / 你做</p>
-        <p>确认无误后导出最新 DOCX／PDF 投递。需要公开分享报告时，用 <b>scripts/publish_qa.py</b> 脱敏本机路径，状态原样保留。</p>
+        <p class="role you">你做</p>
+        <p>确认无误后导出最新 DOCX／PDF 投递。对照<a href="assets/qa-v3.md" style="color:var(--accent);border-bottom:1px solid var(--accent)">样例 QA 报告</a>理解各状态含义。</p>
       </div>
     </div>
     <div class="opposition">
@@ -211,18 +233,25 @@ footer{padding:34px 0 50px;color:var(--muted);font-size:12px}
     </div>
   </section>
 
-  <section style="border-bottom:none">
-    <div class="section-head"><div><div class="eyebrow">05 / Try the public sample</div><h2>附：先用公开虚构样例跑一遍。</h2></div><p>想在不投入真实材料前验证整条链，可用仓库自带虚构样例。公开样例全部虚构，可放心复现。</p></div>
-    <div class="copybox"><pre id="p-sample">python -m pip install -e .
+  <section id="dev" style="border-bottom:none">
+    <div class="section-head"><div><div class="eyebrow">05 / For engineers</div><h2>工程师区：<br>跑门禁与生产链。</h2></div><p>只有做项目／算法工程师需要这一段：安装依赖、跑证据与审计门禁、Word 双导出、完整 QA 与防重犯测试。普通用户跳过即可。</p></div>
+    <details>
+      <summary>展开：安装依赖与跑公开虚构样例（工程师才需要）</summary>
+      <div class="inner">
+        <div class="copybox"><pre id="p-sample">python -m pip install -e .
 python scripts/evidence.py examples/sample.yaml --json evidence.json
 python scripts/content_audit.py examples/sample.yaml --json content-audit.json
 python scripts/render_docx.py examples/sample.yaml -o sample.docx --pdf sample.pdf --repeat-pdf sample-repeat.pdf
 python scripts/qa.py examples/sample.yaml --pdf sample.pdf --docx sample.docx --repeat-pdf sample-repeat.pdf --report-json qa.json --report-md qa.md</pre><button data-copy="p-sample">复制</button></div>
-    <div class="note">多页简历为每一页追加一个 <b>--visual-evidence</b>；完整字段与 JD 映射见 <b>examples/sample.yaml</b>。门禁与测试族见仓库 README 与 <b>python -m unittest discover -s tests</b>。</div>
+        <div class="copybox"><pre id="p-editor">python scripts/editor.py resume.yaml --pdf resume.pdf --docx resume.docx --qa qa.json -o resume-editor.html</pre><button data-copy="p-editor">复制</button></div>
+        <div class="copybox"><pre id="p-tests">python -m unittest discover -s tests -p "test_*.py" -v</pre><button data-copy="p-tests">复制</button></div>
+        <div class="note">多页简历为每一页追加一个 <b>--visual-evidence</b>；完整字段与 JD 映射见 <b>examples/sample.yaml</b>。PDF 导出需要 Windows Microsoft Word。</div>
+      </div>
+    </details>
   </section>
 </main>
 
-<footer class="wrap"><div class="footer-row"><span>简历工坊 Pro · <b>v3.3.0</b> · MIT · 使用教程</span><span><a href="index.html">项目预览 ↗</a>　·　<a href="https://github.com/zhoujinq/resume-master">代码仓库 ↗</a>　·　公开样例全部为虚构内容</span></div></footer>
+<footer class="wrap"><div class="footer-row"><span class="footer-brand"><img src="assets/logo.svg" alt="">简历工坊 Pro · <b>v3.4.0</b> · MIT · 使用教程</span><span><a href="index.html">项目预览 ↗</a>　·　<a href="https://github.com/zhoujinq/resume-master">代码仓库 ↗</a>　·　公开样例全部为虚构内容</span></div></footer>
 
 <script>
 (function(){
