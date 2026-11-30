@@ -1,6 +1,6 @@
 # 简历工坊 Pro · resume-master
 
-**v3.3.0**｜MIT｜[项目预览](https://zhoujinq.github.io/resume-master/)
+**v3.3.0**｜MIT｜[项目预览](https://zhoujinq.github.io/resume-master/)｜[使用教程](https://zhoujinq.github.io/resume-master/tutorial.html)
 
 给 AI Agent 使用的中文简历工作流。v3 把目标从“提供更多模板”改为“减少错误自由度”：一份事实基线、一份定向正文、一个 DOCX 排版源、一次 Microsoft Word 同源导出、一套真实产物验收。v3.3 在首个封板大版本后增加单文件微调 HTML，让用户自己改文字、粗体、颜色和 0.1pt 排版，并导出最新 Word／浏览器 PDF。
 
@@ -17,6 +17,8 @@ v3 将 11 月 20—24 日的 16 类问题归并为八个根因：目标漂移、
 把整个文件夹交给支持 `SKILL.md` 的 Agent，并说：
 
 > 请使用 resume-master 优化我的简历。先建立事实证据台账，再按 JD 定向正文；不要编造数字或把团队成果写成我个人成果。最后交付可编辑 DOCX、Microsoft Word 同源 PDF 和完整 QA。
+
+分步上手（第 1–8 步、可复制话术与每步核对清单）见 [使用教程](https://zhoujinq.github.io/resume-master/tutorial.html)。
 
 无旧简历、只有 JD 或零散经历也可以开始。个人主页、GitHub、Vibe Coding／其他项目、作品集和照片均为可选素材，不是好简历的默认组成；没有就省略，不生成空区或虚构内容。材料不足时一轮集中补问；只有 JD 时，JD 只决定素材优先级，不会变成你的经历。
 
