@@ -39,8 +39,15 @@
     return Math.round((Number(pt) + Number.EPSILON) * 20);
   }
 
+  function stripInvalidXmlChars(value) {
+    // XML 1.0 非法字符：C0 控制符（保留 \t \n \r）、孤立代理项、U+FFFE／U+FFFF。
+    return String(value == null ? "" : value)
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
+      .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "$1");
+  }
+
   function xmlEscape(value) {
-    return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+    return stripInvalidXmlChars(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
   }
 
   function normalizeColor(value, fallback) {
@@ -57,7 +64,8 @@
     const named = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'", "&nbsp;": "\u00a0" };
     return String(value || "").replace(/&(amp|lt|gt|quot|apos|nbsp);/gi, function (token) { return named[token.toLowerCase()] || token; }).replace(/&#(x[0-9a-f]+|\d+);/gi, function (_, code) {
       const number = code[0].toLowerCase() === "x" ? parseInt(code.slice(1), 16) : parseInt(code, 10);
-      return Number.isFinite(number) && number >= 0 && number <= 0x10ffff ? String.fromCodePoint(number) : "";
+      const surrogate = number >= 0xd800 && number <= 0xdfff;
+      return Number.isFinite(number) && number >= 0 && number <= 0x10ffff && !surrogate ? String.fromCodePoint(number) : "";
     });
   }
 
@@ -71,7 +79,7 @@
     let source = String(input == null ? "" : input);
     source = source.replace(/<!--[\s\S]*?-->/g, "");
     source = source.replace(/<\s*(script|style|iframe|object|embed|svg|math|form)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, "");
-    return source.replace(/<[^>]*>/g, function (tag) {
+    const cleaned = source.replace(/<[^>]*>/g, function (tag) {
       const closing = /^<\s*\//.test(tag);
       const nameMatch = /^<\s*\/?\s*([a-z0-9]+)/i.exec(tag);
       const name = nameMatch ? nameMatch[1].toLowerCase() : "";
@@ -95,6 +103,13 @@
       }
       return "";
     });
+    // 残留的 "<"（如未闭合的 <img ...）在拼接到后续标签前时会被浏览器补全成真实元素，必须转义。
+    const kept = [];
+    const shielded = cleaned.replace(/\u0000/g, "").replace(/<\/?(?:br|strong|a|span)\b[^>]*>/g, function (tag) {
+      kept.push(tag);
+      return "\u0000" + (kept.length - 1) + "\u0000";
+    });
+    return shielded.replace(/</g, "&lt;").replace(/\u0000(\d+)\u0000/g, function (_, index) { return kept[Number(index)]; });
   }
 
   function htmlToRuns(input, accent) {
@@ -173,7 +188,7 @@
     if (block && block.fields) {
       result.fields = {};
       ["org", "role", "date", "note"].forEach(function (key) { result.fields[key] = sanitizeHtml(block.fields[key] || ""); });
-      if (block.fields.url && /^(https?:\/\/|mailto:)/i.test(block.fields.url)) result.fields.url = block.fields.url;
+      if (typeof block.fields.url === "string" && /^(https?:\/\/|mailto:)/i.test(block.fields.url.trim())) result.fields.url = block.fields.url.trim();
     }
     return result;
   }
@@ -207,7 +222,7 @@
       photo: null,
       pages: []
     };
-    if (source.photo && /^data:image\/(png|jpeg);base64,/i.test(source.photo.dataUri || "")) {
+    if (source.photo && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/\s]+={0,2}$/i.test(source.photo.dataUri || "")) {
       result.photo = {
         dataUri: source.photo.dataUri,
         widthMm: Number(source.photo.widthMm) || 22.005,
@@ -218,9 +233,10 @@
     }
     if (Array.isArray(source.pages)) {
       result.pages = source.pages.map(function (page) {
-        return (Array.isArray(page) ? page : []).map(normalizeBlock).filter(function (block) {
-          return plainText(block.html).trim() || block.fields && Object.values(block.fields).some(function (value) { return plainText(value).trim(); });
-        });
+        // 保留被清空的段落：封板 DOCX 原位导出要求段落与区块一一对应，丢弃空段会导致导出失败。
+        return (Array.isArray(page) ? page : []).filter(function (block) {
+          return block && typeof block === "object";
+        }).map(normalizeBlock);
       }).filter(function (page) { return page.length > 0; });
     }
     return result;
@@ -313,7 +329,6 @@
       content += runsXml(block.html, block, state, relationships, {});
     }
     if (block.kind === "name" && photoRelationship) content += photoDrawing(photoRelationship.id, state.photo);
-    if (!content) return "";
     return "<w:p><w:pPr>" + properties.join("") + "</w:pPr>" + content + "</w:p>";
   }
 

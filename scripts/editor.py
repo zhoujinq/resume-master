@@ -11,6 +11,7 @@ import importlib.util
 import json
 import mimetypes
 import re
+import sys
 from pathlib import Path
 
 import fitz
@@ -92,10 +93,22 @@ def photo_state(meta, source_dir: Path):
     }
 
 
+def _as_list(value):
+    if isinstance(value, list):
+        return value
+    if isinstance(value, (str, dict)):
+        return [value]
+    return []
+
+
 def state_from_data(data, source_dir: Path, pdf_path: Path):
+    if not isinstance(data, dict):
+        raise ValueError("YAML 根节点必须是对象（键值映射）")
     source_dir = Path(source_dir)
     pdf_path = Path(pdf_path)
     meta = data.get("meta") or {}
+    if not isinstance(meta, dict):
+        raise ValueError("meta: 必须是对象")
     pages = [[]]
     counter = 0
 
@@ -117,7 +130,7 @@ def state_from_data(data, source_dir: Path, pdf_path: Path):
     add("name", plain_html(meta.get("name")))
     add("role", plain_html(meta.get("role")))
     contacts = []
-    for value in meta.get("contact") or []:
+    for value in _as_list(meta.get("contact")):
         if isinstance(value, dict):
             contacts.append(link_html(value.get("t") or value.get("u") or value.get("url"), value.get("u") or value.get("url")))
         elif str(value).strip():
@@ -125,7 +138,9 @@ def state_from_data(data, source_dir: Path, pdf_path: Path):
     if contacts:
         add("contact", '<span style="color:#5A6069">' + " · ".join(contacts) + "</span>")
     links = []
-    for item in meta.get("links") or []:
+    for item in _as_list(meta.get("links")):
+        if not isinstance(item, dict):
+            continue
         url = item.get("url") or item.get("u")
         label = str(item.get("label") or "").strip()
         short = str(item.get("short") or url or "").strip()
@@ -135,7 +150,9 @@ def state_from_data(data, source_dir: Path, pdf_path: Path):
     if links:
         add("links", "  ·  ".join(links))
 
-    for section in data.get("sections") or []:
+    for section in _as_list(data.get("sections")):
+        if not isinstance(section, dict):
+            continue
         if section.get("page_break_before"):
             if pages[-1]:
                 pages.append([])
@@ -144,9 +161,11 @@ def state_from_data(data, source_dir: Path, pdf_path: Path):
         if section.get("note"):
             section_block["fields"] = {"note": inline_html(section.get("note"))}
         add("body", section.get("body"))
-        for bullet in section.get("bullets") or []:
+        for bullet in _as_list(section.get("bullets")):
             add("bullet", bullet.get("text") if isinstance(bullet, dict) else bullet)
-        for item in section.get("items") or []:
+        for item in _as_list(section.get("items")):
+            if not isinstance(item, dict):
+                continue
             fields = {
                 "org": inline_html(item.get("org") or item.get("name")),
                 "role": inline_html(item.get("role")),
@@ -155,12 +174,12 @@ def state_from_data(data, source_dir: Path, pdf_path: Path):
             if item.get("url"):
                 fields["url"] = str(item["url"])
             add("entry", fields=fields)
-            for bullet in item.get("bullets") or []:
+            for bullet in _as_list(item.get("bullets")):
                 add("bullet", bullet.get("text") if isinstance(bullet, dict) else bullet)
     pages = [page for page in pages if page]
     return {
         "schema": "resume-editor-state/v1",
-        "revision": str((data.get("delivery") or {}).get("version") or "v3.3.0") + "-微调.1",
+        "revision": str((data.get("delivery") if isinstance(data.get("delivery"), dict) else {}).get("version") or "v3.3.0") + "-微调.1",
         "accent": "#2F5BEA",
         "base": {"yamlSha256": "", "pdfSha256": sha256(pdf_path)},
         "photo": photo_state(meta, source_dir),
@@ -173,8 +192,16 @@ def validate_freeze(data, pdf_path: Path, qa_path: Path):
         raise RuntimeError(f"封板 PDF 不存在：{pdf_path}")
     if not qa_path.is_file():
         raise RuntimeError(f"封板 QA 不存在：{qa_path}")
-    report = json.loads(qa_path.read_text(encoding="utf-8"))
-    blocking = [check for check in report.get("checks") or [] if check.get("category") in {"core", "strict"} and check.get("status") in {"FAIL", "NOT_RUN"}]
+    try:
+        report = json.loads(qa_path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"封板 QA 无法解析：{qa_path}（{exc}）") from None
+    if not isinstance(report, dict):
+        raise RuntimeError(f"封板 QA 必须是 JSON 对象：{qa_path}")
+    checks = report.get("checks") or []
+    if not isinstance(checks, list):
+        raise RuntimeError(f"封板 QA 的 checks 必须是列表：{qa_path}")
+    blocking = [check for check in checks if isinstance(check, dict) and check.get("category") in {"core", "strict"} and check.get("status") in {"FAIL", "NOT_RUN"}]
     if blocking:
         names = "；".join(f"{check.get('name')}={check.get('status')}" for check in blocking[:8])
         raise RuntimeError(f"封板 QA 仍有阻断：{names}")
@@ -191,12 +218,20 @@ def validate_freeze(data, pdf_path: Path, qa_path: Path):
         raise RuntimeError("PDF 内容覆盖检查失败：文本层为空")
 
 
+def qa_module_evidence_loader():
+    path = Path(__file__).with_name("evidence.py")
+    spec = importlib.util.spec_from_file_location("resume_editor_evidence", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.load_yaml_mapping
+
+
 def build_editor(yaml_path, pdf_path, qa_path, output_path, docx_path=None):
     yaml_path = Path(yaml_path)
     pdf_path = Path(pdf_path)
     qa_path = Path(qa_path)
     output_path = Path(output_path)
-    data = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
+    data = qa_module_evidence_loader()(yaml_path)
     validate_freeze(data, pdf_path, qa_path)
     state = state_from_data(data, yaml_path.parent, pdf_path)
     state["base"]["yamlSha256"] = sha256(yaml_path)
@@ -223,7 +258,12 @@ def build_editor(yaml_path, pdf_path, qa_path, output_path, docx_path=None):
     jszip = (root / "assets/vendor/jszip.min.js").read_text(encoding="utf-8")
     license_text = (root / "licenses/jszip-LICENSE").read_text(encoding="utf-8")
     jszip_with_license = "/*\n" + license_text.replace("*/", "* /") + "\n*/\n" + jszip
-    state_json = json.dumps(state, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    state_json = (
+        json.dumps(state, ensure_ascii=False, separators=(",", ":"))
+        .replace("</", "<\\/")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
     result = template.replace("/*__RESUME_DATA__*/", state_json)
     result = result.replace("/*__JSZIP__*/", jszip_with_license.replace("</script", "<\\/script"))
     result = result.replace("/*__EDITOR_RUNTIME__*/", runtime.replace("</script", "<\\/script"))
@@ -242,7 +282,11 @@ def main():
     parser.add_argument("--qa", required=True, help="封板 QA JSON；core／strict 不得 FAIL 或 NOT_RUN")
     parser.add_argument("--output", required=True, help="输出的单文件 HTML")
     args = parser.parse_args()
-    state = build_editor(args.yaml, args.pdf, args.qa, args.output, args.docx)
+    try:
+        state = build_editor(args.yaml, args.pdf, args.qa, args.output, args.docx)
+    except (RuntimeError, ValueError, OSError) as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return 1
     print(json.dumps({
         "version": VERSION,
         "output": str(Path(args.output).resolve()),
@@ -252,7 +296,8 @@ def main():
         "docxTemplate": bool(state["base"].get("docxBase64")),
         "pdfSha256": state["base"]["pdfSha256"],
     }, ensure_ascii=False, indent=2))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -16,6 +16,12 @@ import datetime
 import io
 import os
 import sys
+from pathlib import Path
+
+
+def fail(message):
+    print(f"FAIL {message}", file=sys.stderr)
+    return 1
 
 
 def main():
@@ -26,27 +32,49 @@ def main():
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args()
 
-    if not os.path.exists(args.master):
-        sys.exit(f"master 不存在: {args.master}")
-    if os.path.exists(args.out) and not args.force:
-        sys.exit(f"目标已存在，拒绝覆盖: {args.out}（确需覆盖加 --force）")
+    master = Path(args.master)
+    out = Path(args.out)
+    if not master.exists():
+        return fail(f"master 不存在: {args.master}")
+    if not master.is_file():
+        return fail(f"master 不是文件: {args.master}")
+    if out.exists() and master.resolve() == out.resolve():
+        return fail(f"目标与 master 是同一文件，拒绝覆盖 master: {args.out}")
+    if out.exists() and not args.force:
+        return fail(f"目标已存在，拒绝覆盖: {args.out}（确需覆盖加 --force）")
+    if out.is_dir():
+        return fail(f"目标是目录，不能写入: {args.out}")
 
-    os.makedirs(os.path.dirname(os.path.abspath(args.out)) or ".", exist_ok=True)
-    body = io.open(args.master, encoding="utf-8").read()
+    try:
+        body = io.open(master, encoding="utf-8-sig").read()
+    except UnicodeDecodeError:
+        return fail(f"master 不是有效的 UTF-8 文本: {args.master}")
+    except OSError as exc:
+        return fail(f"无法读取 master: {args.master}（{exc.strerror or exc}）")
+
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)) or ".", exist_ok=True)
+    except OSError as exc:
+        return fail(f"无法创建目标目录: {args.out}（{exc.strerror or exc}）")
     try:
         source_label = os.path.relpath(args.master)
     except ValueError:
         # Windows 跨盘符没有相对路径；保留绝对来源而不是让派生失败。
         source_label = os.path.abspath(args.master)
+    target = " ".join((args.target or "未指定").splitlines()) or "未指定"
     head = (
         f"# fork: from={source_label}\n"
-        f"# target: {args.target or '未指定'}\n"
+        f"# target: {target}\n"
         f"# date: {datetime.date.today().isoformat()}\n"
         "# 注意：这是岗位派生版；通用事实变更先形成新的 master，再重新派生，岗位定制只改这里。\n"
     )
-    io.open(args.out, "w", encoding="utf-8").write(head + body)
+    try:
+        io.open(args.out, "w", encoding="utf-8").write(head + body)
+    except OSError as exc:
+        return fail(f"无法写入目标: {args.out}（{exc.strerror or exc}）")
     print(f"OK  {args.out}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

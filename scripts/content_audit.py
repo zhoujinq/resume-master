@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import re
+import sys
 import unicodedata
 from collections import Counter
 from pathlib import Path
@@ -80,13 +82,23 @@ def normalized(text):
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", plain(text)))
 
 
+def _as_list(value):
+    return value if isinstance(value, list) else []
+
+
 def bullets(data):
-    for si, section in enumerate(data.get("sections") or []):
-        for bi, bullet in enumerate(section.get("bullets") or []):
+    if not isinstance(data, dict):
+        return
+    for si, section in enumerate(_as_list(data.get("sections"))):
+        if not isinstance(section, dict):
+            continue
+        for bi, bullet in enumerate(_as_list(section.get("bullets"))):
             if isinstance(bullet, dict):
                 yield f"sections[{si}].bullets[{bi}]", str(bullet.get("text") or "")
-        for ii, item in enumerate(section.get("items") or []):
-            for bi, bullet in enumerate(item.get("bullets") or []):
+        for ii, item in enumerate(_as_list(section.get("items"))):
+            if not isinstance(item, dict):
+                continue
+            for bi, bullet in enumerate(_as_list(item.get("bullets"))):
                 if isinstance(bullet, dict):
                     yield f"sections[{si}].items[{ii}].bullets[{bi}]", str(bullet.get("text") or "")
 
@@ -96,10 +108,15 @@ def mask_prose(value):
     from copy import deepcopy
 
     masked = deepcopy(value)
-    for section in masked.get("sections") or []:
-        candidates = list(section.get("bullets") or [])
-        for item in section.get("items") or []:
-            candidates.extend(item.get("bullets") or [])
+    if not isinstance(masked, dict):
+        return masked
+    for section in _as_list(masked.get("sections")):
+        if not isinstance(section, dict):
+            continue
+        candidates = list(_as_list(section.get("bullets")))
+        for item in _as_list(section.get("items")):
+            if isinstance(item, dict):
+                candidates.extend(_as_list(item.get("bullets")))
         for bullet in candidates:
             if isinstance(bullet, dict) and "text" in bullet:
                 bullet["text"] = "<prose>"
@@ -113,6 +130,13 @@ def number_tokens(text):
 
 def audit_content(data, baseline=None):
     checks = []
+    if not isinstance(data, dict):
+        return [{"code": "INVALID_ROOT", "status": "FAIL", "detail": "YAML 根节点必须是对象（键值映射）", "category": "core"}]
+    if baseline is not None and not isinstance(baseline, dict):
+        baseline_invalid = True
+        baseline = None
+    else:
+        baseline_invalid = False
 
     def add(code, status, detail, category="advisory", action=None):
         check = {"code": code, "status": status, "detail": detail, "category": category}
@@ -126,7 +150,22 @@ def audit_content(data, baseline=None):
     decorative_labels = 0
     dash_count = 0
     banned_path = Path(__file__).resolve().parents[1] / "assets" / "banned-words.json"
-    banned = json.loads(banned_path.read_text(encoding="utf-8")) if banned_path.exists() else {"words": [], "patterns": []}
+    try:
+        banned = json.loads(banned_path.read_text(encoding="utf-8-sig")) if banned_path.exists() else {}
+    except (OSError, ValueError):
+        banned = {}
+    if not isinstance(banned, dict):
+        banned = {}
+    banned_words = [word for word in _as_list(banned.get("words")) if isinstance(word, str) and word]
+    banned_patterns = []
+    for pattern in _as_list(banned.get("patterns")):
+        if not isinstance(pattern, str):
+            continue
+        try:
+            re.compile(pattern)
+        except re.error:
+            continue
+        banned_patterns.append(pattern)
 
     for path, text in bullets(data):
         bullet_count += 1
@@ -138,8 +177,8 @@ def audit_content(data, baseline=None):
         if len(visible) > 120:
             add("LONG_BULLET", "WARN", f"{path} 共 {len(visible)} 字符，建议拆分或删减", action="优先保留岗位相关事实；需要改变事实结构时返回全文确认，不为缩短而删数字。")
 
-        hits = [word for word in banned.get("words", []) if word.lower() in visible.lower()]
-        hits += [pattern for pattern in banned.get("patterns", []) if re.search(pattern, visible)]
+        hits = [word for word in banned_words if word.lower() in visible.lower()]
+        hits += [pattern for pattern in banned_patterns if re.search(pattern, visible)]
         if hits:
             add("VAGUE", "WARN", f"{path} 含空泛表述：{hits}", action="把抽象词替换为已有证据中的具体动作；没有证据时省略，不换另一组套话。")
 
@@ -168,8 +207,10 @@ def audit_content(data, baseline=None):
     if emphasis_count > 6:
         add("EMPHASIS", "WARN", f"全文共有 {emphasis_count} 处强调，建议不超过 6 处", action="只强调会改变岗位判断的关键词或成果，不按固定数量补强调。")
 
-    for requirement in (data.get("jd") or {}).get("requirements") or []:
-        if requirement.get("gap") is True:
+    jd = data.get("jd") if isinstance(data, dict) else None
+    requirements = jd.get("requirements") if isinstance(jd, dict) else None
+    for requirement in _as_list(requirements):
+        if isinstance(requirement, dict) and requirement.get("gap") is True:
             add("JD_GAP", "WARN", f"真实缺口：{requirement.get('requirement')}", action="如实保留缺口；只有 JD 明确要求时才提示，不虚构经历填补。")
 
     if baseline is not None:
@@ -192,9 +233,20 @@ def audit_content(data, baseline=None):
         if before_prose != after_prose:
             add("SEMANTIC_REVIEW", "WARN", "正文已变化；名称、动作、范围、因果和限制条件仍需人工逐条对账", action="由执行者与用户核对原意，不把字段和数字对账写成自动证明事实未变。")
 
+    if baseline_invalid:
+        add("BASELINE_INVALID", "FAIL", "基线 YAML 根节点必须是对象（键值映射），无法对账", "core")
+
     if not checks:
         add("CONTENT_AUDIT", "PASS", "未发现重复、结构套话、空泛、超长、过度强调或未披露 JD 缺口")
     return checks
+
+
+def _evidence_loader():
+    path = Path(__file__).with_name("evidence.py")
+    spec = importlib.util.spec_from_file_location("resume_evidence_audit", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.load_yaml_mapping
 
 
 def main():
@@ -203,8 +255,13 @@ def main():
     parser.add_argument("--baseline", type=Path, help="纯润色前的 YAML；只允许 bullet.text 与表达层变化")
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
-    data = yaml.safe_load(args.yaml.read_text(encoding="utf-8")) or {}
-    baseline = yaml.safe_load(args.baseline.read_text(encoding="utf-8")) if args.baseline else None
+    loader = _evidence_loader()
+    try:
+        data = loader(args.yaml)
+        baseline = loader(args.baseline) if args.baseline else None
+    except ValueError as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return 1
     checks = audit_content(data, baseline=baseline)
     result = {
         "source": str(args.yaml),

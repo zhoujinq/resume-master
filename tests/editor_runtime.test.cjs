@@ -145,3 +145,50 @@ test('X05 只有发生 DOCX 精度取整时才提示', () => {
   state.pages[0][1].style.size = 9.5;
   assert.deepEqual(editor.docxPrecisionWarnings(state), []);
 });
+
+test('加固：DOCX 导出文本剔除 XML 非法控制符与孤立代理项，保留 emoji', async () => {
+  assert.equal(editor.xmlEscape('a\u000bb\u0001c'), 'abc');
+  assert.equal(editor.xmlEscape('a\ud800b'), 'ab');
+  assert.equal(editor.xmlEscape('a\udc00b'), 'ab');
+  assert.equal(editor.xmlEscape('😀'), '😀');
+  const state = fixture();
+  state.pages[0][1].html = '粘贴\u000b文本😀';
+  const result = await editor.buildDocx(state, JSZip, 'nodebuffer');
+  const zip = await JSZip.loadAsync(result.data);
+  const xml = await zip.file('word/document.xml').async('string');
+  assert.equal(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(xml), false);
+  assert.match(xml, /粘贴文本😀/);
+});
+
+test('加固：数字实体解码出的代理项不会进入文本', () => {
+  const runs = editor.htmlToRuns('a&#xD800;b', '#2F5BEA');
+  assert.equal(runs.map(run => run.text).join(''), 'ab');
+});
+
+test('加固：未闭合或拆分后残留的标签被转义，不能在拼接时变成真实元素', () => {
+  assert.equal(editor.sanitizeHtml('<img src=x onerror=alert(1)'), '&lt;img src=x onerror=alert(1)');
+  assert.equal(editor.sanitizeHtml('<scr<script>ipt>alert(1)</script>'), '&lt;scr');
+  assert.equal(editor.sanitizeHtml('a < b'), 'a &lt; b');
+  assert.equal(editor.plainText('a < b'), 'a < b');
+  assert.equal(editor.sanitizeHtml('x\u00000\u0000y <b>z</b>'), 'x0y <strong>z</strong>');
+});
+
+test('加固：照片 data URI 只接受纯 base64，拒绝属性注入', () => {
+  const bad = fixture();
+  bad.photo = { dataUri: 'data:image/png;base64,AAAA" onerror="alert(1)' };
+  assert.equal(editor.normalizeState(bad).photo, null);
+  const good = fixture();
+  good.photo = { dataUri: 'data:image/png;base64,iVBORw0KGgo=' };
+  assert.equal(editor.normalizeState(good).photo.dataUri, good.photo.dataUri);
+});
+
+test('加固：清空的段落仍保留，避免封板 DOCX 段落数错位', async () => {
+  const state = fixture();
+  state.pages[0][1].html = '';
+  const normalized = editor.normalizeState(state);
+  assert.equal(normalized.pages[0].length, 2);
+  const result = await editor.buildDocx(normalized, JSZip, 'nodebuffer');
+  const zip = await JSZip.loadAsync(result.data);
+  const xml = await zip.file('word/document.xml').async('string');
+  assert.equal((xml.match(/<w:p>/g) || []).length, 2);
+});
