@@ -24,6 +24,14 @@ def fail(message):
     return 1
 
 
+def _same_file(master, out):
+    # 硬链接与 master 路径不同但指向同一份数据，resolve() 比较发现不了，必须按文件身份判断。
+    try:
+        return os.path.samefile(master, out)
+    except OSError:
+        return master.resolve() == out.resolve()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("master")
@@ -38,7 +46,7 @@ def main():
         return fail(f"master 不存在: {args.master}")
     if not master.is_file():
         return fail(f"master 不是文件: {args.master}")
-    if out.exists() and master.resolve() == out.resolve():
+    if out.exists() and _same_file(master, out):
         return fail(f"目标与 master 是同一文件，拒绝覆盖 master: {args.out}")
     if out.exists() and not args.force:
         return fail(f"目标已存在，拒绝覆盖: {args.out}（确需覆盖加 --force）")

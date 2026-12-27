@@ -543,13 +543,18 @@ def run(args):
             add(name, "core", "NOT_RUN", "无 Word 或未提供 PDF；不得用其他渲染器冒充")
         for name in ("重复导出逐页像素", "真实 Word 编辑—撤销"):
             add(name, "strict", "NOT_RUN", "未执行")
-    if args.report_json:
-        Path(args.report_json).write_text(json.dumps({"source": str(args.yaml), "overall": summarize(checks), "checks": checks}, ensure_ascii=False, indent=2), encoding="utf-8")
-    report = report_markdown(args.report_json or args.yaml, checks)
-    if args.report_md:
-        Path(args.report_md).write_text(report, encoding="utf-8")
-    else:
-        print(report)
+    try:
+        if args.report_json:
+            Path(args.report_json).write_text(json.dumps({"source": str(args.yaml), "overall": summarize(checks), "checks": checks}, ensure_ascii=False, indent=2), encoding="utf-8")
+        report = report_markdown(args.report_json or args.yaml, checks)
+        if args.report_md:
+            Path(args.report_md).write_text(report, encoding="utf-8")
+        else:
+            print(report)
+    except OSError as exc:
+        target = exc.filename or args.report_json or args.report_md
+        print(f"FAIL 无法写入 QA 报告：{target}（{exc.strerror or exc}）", file=sys.stderr)
+        return 1
     if any(check["status"] == "FAIL" for check in checks):
         return 1
     if any(check["category"] == "core" and check["status"] == "NOT_RUN" for check in checks):

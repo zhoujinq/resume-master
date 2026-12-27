@@ -271,7 +271,11 @@ def main():
     }
     text = json.dumps(result, ensure_ascii=False, indent=2)
     if args.json:
-        args.json.write_text(text, encoding="utf-8")
+        try:
+            args.json.write_text(text, encoding="utf-8")
+        except OSError as exc:
+            print(f"FAIL 无法写入 JSON 结果：{args.json}（{exc.strerror or exc}）", file=sys.stderr)
+            return 1
     print(text)
     return 1 if result["overall"] == "FAIL" else 0
 

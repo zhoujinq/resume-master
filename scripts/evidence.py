@@ -139,9 +139,14 @@ def validate_resume(data):
         if not linked:
             continue
         text = str(bullet["text"])
-        statements = norm(" ".join(str(fact.get("statement") or "") for fact in linked))
+        statements = unicodedata.normalize("NFKC", " ".join(str(fact.get("statement") or "") for fact in linked))
+        statement_numbers = {norm(number) for number in NUMBER.findall(statements)}
+        # 纯数字还允许紧跟在 % 之后等非数字边界出现；但不能只是更大数字的一部分（2 不等于 12，3.5 不等于 13.5）。
         for number in NUMBER.findall(unicodedata.normalize("NFKC", text)):
-            if norm(number) not in statements:
+            token = norm(number)
+            if token in statement_numbers:
+                continue
+            if not re.search(r"(?<![\d.:/])" + re.escape(token) + r"(?![\d]|[.:/]\d)", norm(statements)):
                 errors.append(f"{path}: 数字 {number} 未在引用事实中出现")
         owners = {fact.get("ownership") for fact in linked if isinstance(fact.get("ownership"), str)}
         if INDEPENDENT.search(text) and "personal" not in owners and owners & {"assisted", "team"}:
@@ -179,6 +184,87 @@ def validate_resume(data):
     return errors
 
 
+
+# 这些字段按 YAML 原生类型读取（布尔开关、数值尺寸与页数）；其余未加引号的标量若被解析成
+# 数字、布尔、日期等，会悄悄改写用户写下的文字（如 2023.10 → 2023.1、0755 → 493、yes → True），
+# 因此保留原文。
+TYPED_SCALAR_KEYS = {"gap", "page_break_before", "logo_width", "pages"}
+_SCALAR_CONSTRUCTORS = {
+    tag: yaml.SafeLoader.yaml_constructors[tag]
+    for tag in ("tag:yaml.org,2002:int", "tag:yaml.org,2002:float", "tag:yaml.org,2002:bool", "tag:yaml.org,2002:timestamp")
+}
+
+
+class DuplicateKeyError(yaml.YAMLError):
+    """同一映射里出现重复键。"""
+
+
+class ResumeLoader(yaml.SafeLoader):
+    """保留文本字段的原始写法，并拒绝同一映射中的重复键。"""
+
+    def __init__(self, stream):
+        super().__init__(stream)
+        self._key_stack = []
+
+    def construct_object(self, node, deep=False):
+        # 记录当前标量所属的映射键（序列元素沿用所属列表的键），供文本标量保留原文时判断字段类型。
+        if isinstance(node, yaml.ScalarNode):
+            return super().construct_object(node, deep=deep)
+        if isinstance(node, yaml.SequenceNode):
+            if node in self.constructed_objects:
+                return self.constructed_objects[node]
+            data = []
+            self.constructed_objects[node] = data
+            for child_node in node.value:
+                data.append(self.construct_object(child_node, deep=deep))
+            return data
+        if not isinstance(node, yaml.MappingNode):
+            return super().construct_object(node, deep=deep)
+        if node in self.constructed_objects:
+            return self.constructed_objects[node]
+        data = {}
+        self.constructed_objects[node] = data
+        seen = set()
+        for key_node, _ in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                continue
+            try:
+                key = self.construct_object(key_node, deep=deep)
+                duplicate = key in seen
+                seen.add(key)
+            except TypeError:
+                continue
+            if duplicate:
+                raise DuplicateKeyError(
+                    f"重复键 {key!r}（第 {key_node.start_mark.line + 1} 行）；同一层级的键只能出现一次，否则后写的值会静默覆盖先写的值"
+                )
+        self.flatten_mapping(node)
+        for key_node, value_node in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            try:
+                hash(key)
+            except TypeError:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping", node.start_mark, "found unhashable key", key_node.start_mark
+                ) from None
+            self._key_stack.append(key if isinstance(key, str) else None)
+            try:
+                value = self.construct_object(value_node, deep=deep)
+            finally:
+                self._key_stack.pop()
+            data[key] = value
+        return data
+
+    def construct_preserved_scalar(self, node):
+        key = self._key_stack[-1] if self._key_stack else None
+        if node.style is None and key not in TYPED_SCALAR_KEYS:
+            return self.construct_scalar(node)
+        return _SCALAR_CONSTRUCTORS[node.tag](self, node)
+
+
+for _tag in _SCALAR_CONSTRUCTORS:
+    ResumeLoader.add_constructor(_tag, ResumeLoader.construct_preserved_scalar)
+
 def load_yaml_mapping(path):
     """读取 YAML 并保证根节点是对象；读取或解析失败时抛出带中文说明的 ValueError。"""
     path = Path(path)
@@ -193,7 +279,9 @@ def load_yaml_mapping(path):
     except OSError as exc:
         raise ValueError(f"无法读取文件：{path}（{exc.strerror or exc}）") from None
     try:
-        data = yaml.safe_load(text)
+        data = yaml.load(text, Loader=ResumeLoader)
+    except DuplicateKeyError as exc:
+        raise ValueError(f"YAML 含重复键：{path}（{exc}）") from None
     except yaml.YAMLError as exc:
         detail = " ".join(str(exc).split())
         raise ValueError(f"YAML 无法解析：{path}（{detail}）") from None
@@ -217,7 +305,11 @@ def main():
     errors = validate_resume(data)
     result = {"source": str(args.yaml), "status": "PASS" if not errors else "FAIL", "errors": errors}
     if args.json:
-        args.json.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        try:
+            args.json.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError as exc:
+            print(f"FAIL 无法写入 JSON 结果：{args.json}（{exc.strerror or exc}）", file=sys.stderr)
+            return 1
     if errors:
         for error in errors:
             print(f"FAIL {error}", file=sys.stderr)
