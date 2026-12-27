@@ -299,7 +299,13 @@ def add_header(doc, meta, base):
         if index:
             set_run(contact.add_run(" · "), 8, SANS, color=MUTED)
         if isinstance(value, dict):
-            hyperlink(contact, value.get("t") or value.get("u") or value.get("url"), value.get("u") or value.get("url"), 8, color=MUTED)
+            target = value.get("u") or value.get("url")
+            label = value.get("t") or target
+            if target is None or not str(target).strip():
+                # 没有可用链接时按普通文字输出，避免生成 Target 为空的超链接
+                set_run(contact.add_run(xml_text(label)), 8, SANS, color=MUTED)
+            else:
+                hyperlink(contact, label, target, 8, color=MUTED)
         else:
             set_run(contact.add_run(xml_text(value)), 8, SANS, color=MUTED)
 
