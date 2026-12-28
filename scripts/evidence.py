@@ -23,17 +23,30 @@ def norm(value):
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(value or "")))
 
 
+def as_list(value):
+    """只把列表当作列表；字典或字符串等非法类型按空列表处理，由调用方另行报错。"""
+    return value if isinstance(value, list) else []
+
+
 def iter_bullets(data):
-    for si, section in enumerate(data.get("sections") or []):
-        for bi, bullet in enumerate(section.get("bullets") or []):
+    if not isinstance(data, dict):
+        return
+    for si, section in enumerate(as_list(data.get("sections"))):
+        if not isinstance(section, dict):
+            continue
+        for bi, bullet in enumerate(as_list(section.get("bullets"))):
             yield f"sections[{si}].bullets[{bi}]", bullet
-        for ii, item in enumerate(section.get("items") or []):
-            for bi, bullet in enumerate(item.get("bullets") or []):
+        for ii, item in enumerate(as_list(section.get("items"))):
+            if not isinstance(item, dict):
+                continue
+            for bi, bullet in enumerate(as_list(item.get("bullets"))):
                 yield f"sections[{si}].items[{ii}].bullets[{bi}]", bullet
 
 
 def validate_resume(data):
     errors = []
+    if not isinstance(data, dict):
+        return ["YAML 根节点必须是对象（键值映射）"]
     facts = data.get("facts")
     if not isinstance(facts, list) or not facts:
         return ["facts: 至少一条事实台账"]
@@ -53,9 +66,9 @@ def validate_resume(data):
         if not str(fact.get("statement") or "").strip():
             errors.append(f"{path}.statement: 不能为空")
         status = fact.get("status")
-        if status not in STATUSES:
+        if not isinstance(status, str) or status not in STATUSES:
             errors.append(f"{path}.status: 非法状态 {status!r}")
-        if fact.get("ownership") not in OWNERSHIPS:
+        if not isinstance(fact.get("ownership"), str) or fact.get("ownership") not in OWNERSHIPS:
             errors.append(f"{path}.ownership: 非法归属 {fact.get('ownership')!r}")
         if not str(fact.get("source") or "").strip():
             errors.append(f"{path}.source: 必须记录来源")
@@ -80,8 +93,20 @@ def validate_resume(data):
             )
             if not visible:
                 errors.append(f"{path}: 空章节不得进入终稿；请省略该章节")
+            for key in ("bullets", "items"):
+                if section.get(key) is not None and not isinstance(section.get(key), list):
+                    errors.append(f"{path}.{key}: 必须是列表")
+            for ii, item in enumerate(as_list(section.get("items"))):
+                if not isinstance(item, dict):
+                    errors.append(f"{path}.items[{ii}]: 必须是对象")
+                elif item.get("bullets") is not None and not isinstance(item.get("bullets"), list):
+                    errors.append(f"{path}.items[{ii}].bullets: 必须是列表")
 
-    links = (data.get("meta") or {}).get("links")
+    meta = data.get("meta")
+    if meta is not None and not isinstance(meta, dict):
+        errors.append("meta: 必须是对象")
+        meta = {}
+    links = (meta or {}).get("links")
     if links is None:
         links = []
     if not isinstance(links, list):
@@ -100,6 +125,10 @@ def validate_resume(data):
         if not isinstance(refs, list) or not refs:
             errors.append(f"{path}.facts: 每条成果必须引用事实 ID")
             continue
+        bad_refs = [ref for ref in refs if not isinstance(ref, str)]
+        for ref in bad_refs:
+            errors.append(f"{path}.facts: 事实 ID 必须是字符串 {ref!r}")
+        refs = [ref for ref in refs if isinstance(ref, str)]
         unknown = [ref for ref in refs if ref not in fact_map]
         for ref in unknown:
             errors.append(f"{path}.facts: 未知事实 {ref}")
@@ -110,30 +139,157 @@ def validate_resume(data):
         if not linked:
             continue
         text = str(bullet["text"])
-        statements = norm(" ".join(str(fact.get("statement") or "") for fact in linked))
+        statements = unicodedata.normalize("NFKC", " ".join(str(fact.get("statement") or "") for fact in linked))
+        statement_numbers = {norm(number) for number in NUMBER.findall(statements)}
+        # 纯数字还允许紧跟在 % 之后等非数字边界出现；但不能只是更大数字的一部分（2 不等于 12，3.5 不等于 13.5）。
         for number in NUMBER.findall(unicodedata.normalize("NFKC", text)):
-            if norm(number) not in statements:
+            token = norm(number)
+            if token in statement_numbers:
+                continue
+            if not re.search(r"(?<![\d.:/])" + re.escape(token) + r"(?![\d]|[.:/]\d)", norm(statements)):
                 errors.append(f"{path}: 数字 {number} 未在引用事实中出现")
-        owners = {fact.get("ownership") for fact in linked}
+        owners = {fact.get("ownership") for fact in linked if isinstance(fact.get("ownership"), str)}
         if INDEPENDENT.search(text) and "personal" not in owners and owners & {"assisted", "team"}:
             errors.append(f"{path}: ownership 为 {sorted(owners)} 的事实不得写成独立／主导")
         if owners == {"demo"} and not DEMO_WORD.search(text):
             errors.append(f"{path}: demo 事实必须保留演示／示例／虚构口径")
 
     jd = data.get("jd") or {}
+    if not isinstance(jd, dict):
+        errors.append("jd: 必须是对象")
+        jd = {}
     requirements = jd.get("requirements") or []
+    if not isinstance(requirements, list):
+        errors.append("jd.requirements: 必须是列表")
+        requirements = []
     for index, requirement in enumerate(requirements):
         path = f"jd.requirements[{index}]"
+        if not isinstance(requirement, dict):
+            errors.append(f"{path}: 必须是对象")
+            continue
         refs = requirement.get("evidence") or []
+        if not isinstance(refs, list):
+            errors.append(f"{path}.evidence: 必须是事实 ID 列表")
+            refs = []
         gap = requirement.get("gap") is True
         if not refs and not gap:
             errors.append(f"{path}: 无证据时必须明确 gap: true")
         for ref in refs:
-            if ref not in fact_map:
+            if not isinstance(ref, str):
+                errors.append(f"{path}: 事实 ID 必须是字符串 {ref!r}")
+            elif ref not in fact_map:
                 errors.append(f"{path}: 未知事实 {ref}")
         if gap and refs:
             errors.append(f"{path}: gap 与 evidence 不能同时成立")
     return errors
+
+
+
+# 这些字段按 YAML 原生类型读取（布尔开关、数值尺寸与页数）；其余未加引号的标量若被解析成
+# 数字、布尔、日期等，会悄悄改写用户写下的文字（如 2023.10 → 2023.1、0755 → 493、yes → True），
+# 因此保留原文。
+TYPED_SCALAR_KEYS = {"gap", "page_break_before", "logo_width", "pages"}
+_SCALAR_CONSTRUCTORS = {
+    tag: yaml.SafeLoader.yaml_constructors[tag]
+    for tag in ("tag:yaml.org,2002:int", "tag:yaml.org,2002:float", "tag:yaml.org,2002:bool", "tag:yaml.org,2002:timestamp")
+}
+
+
+class DuplicateKeyError(yaml.YAMLError):
+    """同一映射里出现重复键。"""
+
+
+class ResumeLoader(yaml.SafeLoader):
+    """保留文本字段的原始写法，并拒绝同一映射中的重复键。"""
+
+    def __init__(self, stream):
+        super().__init__(stream)
+        self._key_stack = []
+
+    def construct_object(self, node, deep=False):
+        # 记录当前标量所属的映射键（序列元素沿用所属列表的键），供文本标量保留原文时判断字段类型。
+        if isinstance(node, yaml.ScalarNode):
+            return super().construct_object(node, deep=deep)
+        if isinstance(node, yaml.SequenceNode):
+            if node in self.constructed_objects:
+                return self.constructed_objects[node]
+            data = []
+            self.constructed_objects[node] = data
+            for child_node in node.value:
+                data.append(self.construct_object(child_node, deep=deep))
+            return data
+        if not isinstance(node, yaml.MappingNode):
+            return super().construct_object(node, deep=deep)
+        if node in self.constructed_objects:
+            return self.constructed_objects[node]
+        data = {}
+        self.constructed_objects[node] = data
+        seen = set()
+        for key_node, _ in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                continue
+            try:
+                key = self.construct_object(key_node, deep=deep)
+                duplicate = key in seen
+                seen.add(key)
+            except TypeError:
+                continue
+            if duplicate:
+                raise DuplicateKeyError(
+                    f"重复键 {key!r}（第 {key_node.start_mark.line + 1} 行）；同一层级的键只能出现一次，否则后写的值会静默覆盖先写的值"
+                )
+        self.flatten_mapping(node)
+        for key_node, value_node in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            try:
+                hash(key)
+            except TypeError:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping", node.start_mark, "found unhashable key", key_node.start_mark
+                ) from None
+            self._key_stack.append(key if isinstance(key, str) else None)
+            try:
+                value = self.construct_object(value_node, deep=deep)
+            finally:
+                self._key_stack.pop()
+            data[key] = value
+        return data
+
+    def construct_preserved_scalar(self, node):
+        key = self._key_stack[-1] if self._key_stack else None
+        if node.style is None and key not in TYPED_SCALAR_KEYS:
+            return self.construct_scalar(node)
+        return _SCALAR_CONSTRUCTORS[node.tag](self, node)
+
+
+for _tag in _SCALAR_CONSTRUCTORS:
+    ResumeLoader.add_constructor(_tag, ResumeLoader.construct_preserved_scalar)
+
+def load_yaml_mapping(path):
+    """读取 YAML 并保证根节点是对象；读取或解析失败时抛出带中文说明的 ValueError。"""
+    path = Path(path)
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        raise ValueError(f"文件不存在：{path}") from None
+    except IsADirectoryError:
+        raise ValueError(f"路径是目录，不是 YAML 文件：{path}") from None
+    except UnicodeDecodeError:
+        raise ValueError(f"文件不是有效的 UTF-8 文本：{path}") from None
+    except OSError as exc:
+        raise ValueError(f"无法读取文件：{path}（{exc.strerror or exc}）") from None
+    try:
+        data = yaml.load(text, Loader=ResumeLoader)
+    except DuplicateKeyError as exc:
+        raise ValueError(f"YAML 含重复键：{path}（{exc}）") from None
+    except yaml.YAMLError as exc:
+        detail = " ".join(str(exc).split())
+        raise ValueError(f"YAML 无法解析：{path}（{detail}）") from None
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ValueError(f"YAML 根节点必须是对象（键值映射）：{path}")
+    return data
 
 
 def main():
@@ -141,11 +297,19 @@ def main():
     parser.add_argument("yaml", type=Path)
     parser.add_argument("--json", type=Path, help="可选：写入结构化校验结果")
     args = parser.parse_args()
-    data = yaml.safe_load(args.yaml.read_text(encoding="utf-8")) or {}
+    try:
+        data = load_yaml_mapping(args.yaml)
+    except ValueError as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return 1
     errors = validate_resume(data)
     result = {"source": str(args.yaml), "status": "PASS" if not errors else "FAIL", "errors": errors}
     if args.json:
-        args.json.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        try:
+            args.json.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError as exc:
+            print(f"FAIL 无法写入 JSON 结果：{args.json}（{exc.strerror or exc}）", file=sys.stderr)
+            return 1
     if errors:
         for error in errors:
             print(f"FAIL {error}", file=sys.stderr)

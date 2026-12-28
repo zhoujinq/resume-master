@@ -51,8 +51,18 @@ def normalize_text(text):
     return text
 
 
+def _as_list(value):
+    if isinstance(value, list):
+        return value
+    if isinstance(value, (str, dict)):
+        return [value]
+    return []
+
+
 def content_atoms(data):
     atoms = []
+    if not isinstance(data, dict):
+        return atoms
 
     def add(value):
         if value is None:
@@ -66,31 +76,47 @@ def content_atoms(data):
             atoms.append(value)
 
     meta = data.get("meta") or {}
+    if not isinstance(meta, dict):
+        meta = {}
     for key in ("name", "role"):
         add(meta.get(key))
-    for value in meta.get("contact") or []:
+    for value in _as_list(meta.get("contact")):
         add(value.get("t") if isinstance(value, dict) else value)
-    for item in meta.get("links") or []:
+    for item in _as_list(meta.get("links")):
+        if not isinstance(item, dict):
+            continue
         add(item.get("label"))
         add(item.get("url") or item.get("u"))
-    for section in data.get("sections") or []:
+    for section in _as_list(data.get("sections")):
+        if not isinstance(section, dict):
+            continue
         for key in ("title", "note", "body"):
             add(section.get(key))
-        for bullet in section.get("bullets") or []:
+        for bullet in _as_list(section.get("bullets")):
             add(bullet.get("text") if isinstance(bullet, dict) else bullet)
-        for item in section.get("items") or []:
+        for item in _as_list(section.get("items")):
+            if not isinstance(item, dict):
+                continue
             for key in ("org", "name", "role", "date", "url"):
                 add(item.get(key))
             link = item.get("link") or {}
-            add(link.get("text"))
-            for bullet in item.get("bullets") or []:
+            if isinstance(link, dict):
+                add(link.get("text"))
+            for bullet in _as_list(item.get("bullets")):
                 add(bullet.get("text") if isinstance(bullet, dict) else bullet)
     return atoms
 
 
+class ArtifactError(Exception):
+    """产物存在但无法按 DOCX／PDF 读取。"""
+
+
 def docx_text(path):
-    with zipfile.ZipFile(path) as archive:
-        root = etree.fromstring(archive.read("word/document.xml"))
+    try:
+        with zipfile.ZipFile(path) as archive:
+            root = etree.fromstring(archive.read("word/document.xml"))
+    except (zipfile.BadZipFile, KeyError, etree.XMLSyntaxError, OSError) as exc:
+        raise ArtifactError(f"DOCX 无法读取：{path}（{type(exc).__name__}: {exc}）") from None
     ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
     paragraphs = []
     for paragraph in root.xpath(".//w:body//w:p", namespaces=ns):
@@ -362,7 +388,11 @@ def report_markdown(source, checks):
 
 
 def run(args):
-    data = yaml.safe_load(args.yaml.read_text(encoding="utf-8")) or {}
+    try:
+        data = _evidence_module().load_yaml_mapping(args.yaml)
+    except ValueError as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return 1
     atoms = content_atoms(data)
     checks = []
 
@@ -373,25 +403,42 @@ def run(args):
     add("证据台账与 JD 映射", "core", "PASS" if not errors else "FAIL", "；".join(errors) or f"{len(data.get('facts') or [])} 条事实可追溯")
     for content_check in _content_module().audit_content(data):
         add(f"内容审计 {content_check['code']}", content_check.get("category", "advisory"), content_check["status"], content_check["detail"])
+    docx_readable = False
     if args.docx and Path(args.docx).exists():
-        word_text = docx_text(args.docx)
-        missing = coverage(atoms, word_text)
-        add("源文覆盖 DOCX", "core", "FAIL" if missing else "PASS", f"缺失 {len(missing)} 段：{missing[:8]}")
+        try:
+            word_text = docx_text(args.docx)
+            docx_readable = True
+            missing = coverage(atoms, word_text)
+            add("源文覆盖 DOCX", "core", "FAIL" if missing else "PASS", f"缺失 {len(missing)} 段：{missing[:8]}")
+        except ArtifactError as exc:
+            word_text = ""
+            add("源文覆盖 DOCX", "core", "FAIL", str(exc))
     else:
         word_text = ""
         add("源文覆盖 DOCX", "core", "NOT_RUN", "DOCX 未提供或不存在")
 
     pdf = None
+    pdf_unreadable = False
     if args.pdf and Path(args.pdf).exists():
-        pdf = fitz.open(args.pdf)
+        try:
+            pdf = fitz.open(args.pdf)
+            if not pdf.is_pdf:
+                raise ValueError("不是 PDF 文件")
+            len(pdf)
+        except Exception as exc:
+            add("PDF 导出", "core", "FAIL", f"PDF 无法读取：{args.pdf}（{exc}）")
+            pdf = None
+            pdf_unreadable = True
+    if pdf is not None:
         all_text = "\n".join(page.get_text("text", sort=False) for page in pdf)
         add("PDF 导出", "core", "PASS", f"{len(pdf)} 页，{Path(args.pdf).stat().st_size} bytes")
-        expected_pages = args.pages or (data.get("delivery") or {}).get("pages")
+        delivery = data.get("delivery") if isinstance(data.get("delivery"), dict) else {}
+        expected_pages = args.pages or delivery.get("pages")
         add("页数", "core", "PASS" if expected_pages and len(pdf) == expected_pages else ("NOT_RUN" if not expected_pages else "FAIL"), f"实际 {len(pdf)}，目标 {expected_pages or '未指定'}")
         missing = coverage(atoms, all_text)
         add("源文覆盖 PDF", "core", "FAIL" if missing else "PASS", f"缺失 {len(missing)} 段：{missing[:8]}")
         add("文本层非空", "core", "FAIL" if any(not page.get_text().strip() for page in pdf) else "PASS", "逐页检查")
-        if word_text:
+        if docx_readable:
             same = normalize_text(word_text) == normalize_text(all_text)
             add("DOCX/PDF 全文一致", "core", "PASS" if same else "FAIL", "仅统一换行与项目符号；数字与字母不删除")
         else:
@@ -405,23 +452,33 @@ def run(args):
         add("固定字号", "core", font_size_status(sizes), str(sorted(sizes)))
         bad_colors = sorted(colors - ALLOWED_COLORS)
         add("正文与强调色", "core", "FAIL" if bad_colors else "PASS", f"实际={[hex(c) for c in sorted(colors)]}；越界={[hex(c) for c in bad_colors]}")
-        urls = [str(item.get("url") or item.get("u")) for item in (data.get("meta") or {}).get("links") or []]
-        urls += [str(item["url"]) for section in data.get("sections") or [] for item in section.get("items") or [] if item.get("url")]
-        expected_links = set(urls) | {str(v.get("u") or v.get("url")) for v in (data.get("meta") or {}).get("contact") or [] if isinstance(v, dict)}
+        meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+        urls = [str(item.get("url") or item.get("u")) for item in _as_list(meta.get("links")) if isinstance(item, dict)]
+        urls += [
+            str(item["url"])
+            for section in _as_list(data.get("sections")) if isinstance(section, dict)
+            for item in _as_list(section.get("items")) if isinstance(item, dict) and item.get("url")
+        ]
+        expected_links = set(urls) | {str(v.get("u") or v.get("url")) for v in _as_list(meta.get("contact")) if isinstance(v, dict)}
         found = _link_map(pdf)
         result = link_check(expected_links, found, "URL")
         add("PDF 真实链接", "core", result["status"], result["detail"])
-        if word_text:
-            with zipfile.ZipFile(args.docx) as archive:
-                rels = archive.read("word/_rels/document.xml.rels").decode("utf-8")
-            found_docx = set(re.findall(r'Target="(https?://[^"]+|mailto:[^"]+)"', rels))
-            result = link_check(expected_links, found_docx, "DOCX URL")
-            add("DOCX 真实链接", "core", result["status"], result["detail"])
-            missing_pdf = set(found_docx) - set(found)
-            if not expected_links and not found_docx and not found:
-                add("链接双端同步", "core", "NOT_APPLICABLE", "未配置外部链接，无双端同步对象")
+        if docx_readable:
+            try:
+                with zipfile.ZipFile(args.docx) as archive:
+                    rels = archive.read("word/_rels/document.xml.rels").decode("utf-8")
+                found_docx = set(re.findall(r'Target="(https?://[^"]+|mailto:[^"]+)"', rels))
+            except (zipfile.BadZipFile, KeyError, UnicodeDecodeError, OSError) as exc:
+                add("DOCX 真实链接", "core", "FAIL", f"DOCX 关系部件无法读取：{exc}")
+                add("链接双端同步", "core", "NOT_RUN", "DOCX 关系部件无法读取")
             else:
-                add("链接双端同步", "core", "FAIL" if missing_pdf else "PASS", f"PDF 缺失 {sorted(missing_pdf)}")
+                result = link_check(expected_links, found_docx, "DOCX URL")
+                add("DOCX 真实链接", "core", result["status"], result["detail"])
+                missing_pdf = set(found_docx) - set(found)
+                if not expected_links and not found_docx and not found:
+                    add("链接双端同步", "core", "NOT_APPLICABLE", "未配置外部链接，无双端同步对象")
+                else:
+                    add("链接双端同步", "core", "FAIL" if missing_pdf else "PASS", f"PDF 缺失 {sorted(missing_pdf)}")
         else:
             add("DOCX 真实链接", "core", "NOT_RUN", "缺少 DOCX")
             add("链接双端同步", "core", "NOT_RUN", "缺少 DOCX")
@@ -429,7 +486,7 @@ def run(args):
             lower_text = all_text.lower()
             label_ok = any(label.lower() in lower_text for label in LINK_LABELS["gmail"])
             add("Gmail 标签语义", "core", "PASS" if label_ok else "FAIL", "不能只出现 Gmail 字样而没有邮箱标签")
-        has_photo = bool((data.get("meta") or {}).get("photo"))
+        has_photo = bool(meta.get("photo"))
         photo = photo_layout_status(pdf, has_photo)
         add("照片坐标与尺寸", "core", photo["status"], photo["detail"])
         dimensions = set()
@@ -458,8 +515,13 @@ def run(args):
         edited = edit_undo_status(args.edit_undo_evidence)
         add("真实 Word 编辑—撤销", "strict", edited["status"], edited["detail"])
         if args.repeat_pdf and Path(args.repeat_pdf).exists():
-            with fitz.open(args.repeat_pdf) as repeat:
-                result = compare_pdf_pixels(pdf, repeat)
+            try:
+                with fitz.open(args.repeat_pdf) as repeat:
+                    if not repeat.is_pdf:
+                        raise ValueError("不是 PDF 文件")
+                    result = compare_pdf_pixels(pdf, repeat)
+            except Exception as exc:
+                result = {"status": "FAIL", "detail": f"第二次导出 PDF 无法读取：{args.repeat_pdf}（{exc}）"}
             add("重复导出逐页像素", "strict", result["status"], result["detail"])
         else:
             add("重复导出逐页像素", "strict", "NOT_RUN", "未提供第二次 Word 导出")
@@ -471,18 +533,28 @@ def run(args):
         add("末页留白", "advisory", blank_page_status(occupancy), f"逐页文字纵坐标占比={occupancy}；仅提醒")
         add("PDF 体积", "advisory", file_size_status(Path(args.pdf).stat().st_size), f"{Path(args.pdf).stat().st_size/1024/1024:.2f} MB；建议不超过 2 MB")
         pdf.close()
+    elif pdf_unreadable:
+        for name in ("页数", "源文覆盖 PDF", "DOCX/PDF 全文一致", "PDF 真实链接", "链接双端同步", "逐页视觉复核证据", "Word COM 导出证据"):
+            add(name, "core", "NOT_RUN", "PDF 无法读取，相关检查未执行")
+        for name in ("重复导出逐页像素", "真实 Word 编辑—撤销"):
+            add(name, "strict", "NOT_RUN", "未执行")
     else:
         for name in ("PDF 导出", "页数", "源文覆盖 PDF", "DOCX/PDF 全文一致", "PDF 真实链接", "链接双端同步", "逐页视觉复核证据", "Word COM 导出证据"):
             add(name, "core", "NOT_RUN", "无 Word 或未提供 PDF；不得用其他渲染器冒充")
         for name in ("重复导出逐页像素", "真实 Word 编辑—撤销"):
             add(name, "strict", "NOT_RUN", "未执行")
-    if args.report_json:
-        Path(args.report_json).write_text(json.dumps({"source": str(args.yaml), "overall": summarize(checks), "checks": checks}, ensure_ascii=False, indent=2), encoding="utf-8")
-    report = report_markdown(args.report_json or args.yaml, checks)
-    if args.report_md:
-        Path(args.report_md).write_text(report, encoding="utf-8")
-    else:
-        print(report)
+    try:
+        if args.report_json:
+            Path(args.report_json).write_text(json.dumps({"source": str(args.yaml), "overall": summarize(checks), "checks": checks}, ensure_ascii=False, indent=2), encoding="utf-8")
+        report = report_markdown(args.report_json or args.yaml, checks)
+        if args.report_md:
+            Path(args.report_md).write_text(report, encoding="utf-8")
+        else:
+            print(report)
+    except OSError as exc:
+        target = exc.filename or args.report_json or args.report_md
+        print(f"FAIL 无法写入 QA 报告：{target}（{exc.strerror or exc}）", file=sys.stderr)
+        return 1
     if any(check["status"] == "FAIL" for check in checks):
         return 1
     if any(check["category"] == "core" and check["status"] == "NOT_RUN" for check in checks):

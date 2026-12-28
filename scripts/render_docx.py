@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import sys
 import json
 import os
 import re
@@ -37,6 +38,16 @@ PHOTO_CY = 1108710
 PHOTO_X = 6160770
 PHOTO_Y = 534670
 INLINE = re.compile(r"(\[\[.*?\]\]|\*\*.*?\*\*)")
+
+
+def _xml_char_ok(ch):
+    code = ord(ch)
+    return code in (0x9, 0xA, 0xD) or 0x20 <= code <= 0xD7FF or 0xE000 <= code <= 0xFFFD or 0x10000 <= code <= 0x10FFFF
+
+
+def xml_text(value):
+    """去掉会让 python-docx 直接抛错、或生成 Word 无法打开的 XML 的非法字符。"""
+    return "".join(ch for ch in str(value if value is not None else "") if _xml_char_ok(ch))
 PAGE_CONTENT_TWIPS = 9978
 
 
@@ -133,7 +144,7 @@ def border(paragraph, size, color, space, right_indent=None):
 
 
 def inline(paragraph, text, size=BODY_PT, family=SANS, color=BODY):
-    for part in INLINE.split(str(text or "")):
+    for part in INLINE.split(xml_text(text)):
         if not part:
             continue
         if part.startswith("[[") and part.endswith("]]"):
@@ -145,7 +156,7 @@ def inline(paragraph, text, size=BODY_PT, family=SANS, color=BODY):
 
 
 def hyperlink(paragraph, text, url, size, color=BLACK):
-    rid = paragraph.part.relate_to(str(url), RT.HYPERLINK, is_external=True)
+    rid = paragraph.part.relate_to(xml_text(url).strip(), RT.HYPERLINK, is_external=True)
     node = OxmlElement("w:hyperlink")
     node.set(qn("r:id"), rid)
     run = OxmlElement("w:r")
@@ -162,7 +173,7 @@ def hyperlink(paragraph, text, url, size, color=BLACK):
     run.append(rpr)
     text_node = OxmlElement("w:t")
     text_node.set(qn("xml:space"), "preserve")
-    text_node.text = str(text)
+    text_node.text = xml_text(text)
     run.append(text_node)
     node.append(run)
     paragraph._p.append(node)
@@ -237,8 +248,26 @@ def add_photo(paragraph, path):
     float_picture(run, "page", PHOTO_X, "page", PHOTO_Y)
 
 
+def check_image(path, label):
+    if not path.is_file():
+        raise FileNotFoundError(f"{label}不存在：{path}")
+    try:
+        with Image.open(path) as image:
+            image.load()
+            if image.width <= 0 or image.height <= 0:
+                raise ValueError("图片尺寸无效")
+    except Exception as exc:
+        raise ValueError(f"{label}不是可读取的图片：{path}（{exc}）") from None
+
+
 def add_logo(paragraph, path, width_mm):
-    width_mm = float(width_mm or 5.6)
+    try:
+        width_mm = float(width_mm or 5.6)
+    except (TypeError, ValueError):
+        raise ValueError(f"logo_width 必须是数字：{width_mm!r}") from None
+    if not width_mm > 0:
+        raise ValueError(f"logo_width 必须大于 0：{width_mm!r}")
+    check_image(path, "Logo 图片")
     with Image.open(path) as image:
         cx = int(round(width_mm * 36000))
         cy = int(round(width_mm * image.height / image.width * 36000))
@@ -250,25 +279,35 @@ def add_logo(paragraph, path, width_mm):
 
 def add_header(doc, meta, base):
     name = fmt(doc.add_paragraph(), after=6, line=40, keep_next=True, align="left")
-    set_run(name.add_run(str(meta.get("name") or "")), 34, SERIF, bold=True, color=INK, spacing=2.7)
+    set_run(name.add_run(xml_text(meta.get("name"))), 34, SERIF, bold=True, color=INK, spacing=2.7)
     photo = resolve(base, meta.get("photo"))
     if photo:
-        if not photo.is_file():
-            raise FileNotFoundError(f"照片不存在：{photo}")
+        check_image(photo, "照片")
         add_photo(name, photo)
 
     role = fmt(doc.add_paragraph(), after=2, line=14, keep_next=True, align="left")
     border(role, 7, RULE, 6, 2778 if photo else 0)
-    set_run(role.add_run(str(meta.get("role") or "")), 10.5, SANS, bold=True, color=ACCENT)
+    set_run(role.add_run(xml_text(meta.get("role"))), 10.5, SANS, bold=True, color=ACCENT)
 
     contact = fmt(doc.add_paragraph(), before=8, after=2, line=12, keep_next=True, align="left")
-    for index, value in enumerate(meta.get("contact") or []):
+    contacts = meta.get("contact") or []
+    if isinstance(contacts, (str, dict)):
+        contacts = [contacts]
+    elif not isinstance(contacts, list):
+        contacts = []
+    for index, value in enumerate(contacts):
         if index:
             set_run(contact.add_run(" · "), 8, SANS, color=MUTED)
         if isinstance(value, dict):
-            hyperlink(contact, value.get("t") or value.get("url"), value.get("u") or value.get("url"), 8, color=MUTED)
+            target = value.get("u") or value.get("url")
+            label = value.get("t") or target
+            if target is None or not str(target).strip():
+                # 没有可用链接时按普通文字输出，避免生成 Target 为空的超链接
+                set_run(contact.add_run(xml_text(label)), 8, SANS, color=MUTED)
+            else:
+                hyperlink(contact, label, target, 8, color=MUTED)
         else:
-            set_run(contact.add_run(str(value)), 8, SANS, color=MUTED)
+            set_run(contact.add_run(xml_text(value)), 8, SANS, color=MUTED)
 
     link_items = meta.get("links") or []
     if link_items:
@@ -278,6 +317,7 @@ def add_header(doc, meta, base):
                 set_run(links.add_run("  ·  "), 8, SANS, color=MUTED)
             icon = resolve(base, item.get("icon"))
             if icon:
+                check_image(icon, "链接图标")
                 run = links.add_run()
                 run.add_picture(str(icon), width=Mm(3.5), height=Mm(3.5))
                 set_run(run, 8, SANS, bold=True, color=INK)
@@ -292,10 +332,10 @@ def add_section_heading(doc, section, page_index):
     heading = fmt(doc.add_paragraph(), before=14.87 if page_index == 1 else 7.84,
                   after=7.87 if page_index == 1 else 4.9, line=16.5, keep_next=True,
                   align="left", tabs=[("right", PAGE_CONTENT_TWIPS)] if section.get("note") else None)
-    set_run(heading.add_run(str(section.get("title") or "")), 13, SERIF, bold=True, color=INK, spacing=1.0)
+    set_run(heading.add_run(xml_text(section.get("title"))), 13, SERIF, bold=True, color=INK, spacing=1.0)
     if section.get("note"):
         heading.add_run()._r.append(OxmlElement("w:tab"))
-        set_run(heading.add_run(str(section["note"])), 8, SANS, color=MUTED)
+        set_run(heading.add_run(xml_text(section["note"])), 8, SANS, color=MUTED)
     border(heading, 4, HAIR, 3)
 
 
@@ -317,17 +357,17 @@ def add_item(doc, item, base, project=False, page_index=1, first=False):
     if logo:
         indent = add_logo(line, logo, item.get("logo_width") or 5.6)
         child(line._p.get_or_add_pPr(), "w:ind").set(qn("w:left"), str(indent))
-    set_run(line.add_run(str(item.get("org") or item.get("name") or "")), 8.5 if project else 10, SANS, bold=True, color=INK)
+    set_run(line.add_run(xml_text(item.get("org") or item.get("name"))), 8.5 if project else 10, SANS, bold=True, color=INK)
     if item.get("role"):
         set_run(line.add_run(" — "), 8.5, SANS, color=MUTED)
-        set_run(line.add_run(str(item["role"])), 8.5, SANS, color=MUTED)
+        set_run(line.add_run(xml_text(item["role"])), 8.5, SANS, color=MUTED)
     line.add_run()._r.append(OxmlElement("w:tab"))
     if item.get("url"):
         hyperlink(line, str(item["url"]), str(item["url"]), 8.5)
         if item.get("date"):
             set_run(line.add_run("  "), 8, SERIF, color=DATE_GRAY)
     if item.get("date"):
-        set_run(line.add_run(str(item["date"])), 8, SERIF, color=DATE_GRAY)
+        set_run(line.add_run(xml_text(item["date"])), 8, SERIF, color=DATE_GRAY)
 
 
 def add_bullet(doc, bullet, page_index=1, first=False, project=False):
@@ -413,9 +453,11 @@ def word_powershell_env(environ=None, windows=None):
     if windows:
         system_root = env.get("SystemRoot", r"C:\Windows")
         program_files = env.get("ProgramFiles", r"C:\Program Files")
-        env["PSModulePath"] = os.pathsep.join([
-            str(Path(program_files) / "WindowsPowerShell" / "Modules"),
-            str(Path(system_root) / "System32" / "WindowsPowerShell" / "v1.0" / "Modules"),
+        # 目标进程始终是 Windows PowerShell，即使在非 Windows 主机上模拟也必须使用反斜杠与分号。
+        from pathlib import PureWindowsPath
+        env["PSModulePath"] = ";".join([
+            str(PureWindowsPath(program_files) / "WindowsPowerShell" / "Modules"),
+            str(PureWindowsPath(system_root) / "System32" / "WindowsPowerShell" / "v1.0" / "Modules"),
         ])
     return env
 
@@ -550,8 +592,12 @@ def main():
     parser.add_argument("--repeat-pdf", type=Path)
     parser.add_argument("--no-subset-fonts", action="store_true", help="诊断用：保留 Word 原始嵌入字体")
     args = parser.parse_args()
-    data = yaml.safe_load(args.yaml.read_text(encoding="utf-8")) or {}
-    build_docx(data, args.output, args.yaml.resolve().parent)
+    try:
+        data = _module("evidence").load_yaml_mapping(args.yaml)
+        build_docx(data, args.output, args.yaml.resolve().parent)
+    except (ValueError, OSError) as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return 1
     print(f"OK  {args.output}")
     if args.pdf or args.repeat_pdf:
         if not args.pdf or not args.repeat_pdf:
