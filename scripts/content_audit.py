@@ -19,6 +19,8 @@ _path_guard = importlib.util.module_from_spec(_path_guard_spec)
 _path_guard_spec.loader.exec_module(_path_guard)
 refuse_overwrite = _path_guard.refuse_overwrite
 
+BANNED_WORDS_PATH = Path(__file__).resolve().parents[1] / "assets" / "banned-words.json"
+
 
 STRUCTURAL_RULES = [
     {
@@ -154,7 +156,7 @@ def audit_content(data, baseline=None):
     bullet_count = 0
     decorative_labels = 0
     dash_count = 0
-    banned_path = Path(__file__).resolve().parents[1] / "assets" / "banned-words.json"
+    banned_path = BANNED_WORDS_PATH
     try:
         banned = json.loads(banned_path.read_text(encoding="utf-8-sig")) if banned_path.exists() else {}
     except (OSError, ValueError):
@@ -260,7 +262,7 @@ def main():
     parser.add_argument("--baseline", type=Path, help="纯润色前的 YAML；只允许 bullet.text 与表达层变化")
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
-    if refuse_overwrite([args.yaml, args.baseline], [args.json]):
+    if refuse_overwrite([args.yaml, args.baseline, BANNED_WORDS_PATH], [args.json]):
         return 1
     loader = _evidence_loader()
     try:

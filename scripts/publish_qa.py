@@ -44,7 +44,7 @@ def render_public_report(report, include_release_evidence=False):
     blocking = [check for check in checks if check.get("category") in {"core", "strict"} and check.get("status") in {"FAIL", "NOT_RUN"}]
     summary = "核心与严格项无 FAIL／NOT_RUN" if not blocking else f"仍有 {len(blocking)} 个核心或严格阻断项"
     lines = [
-        "# Resume Master v3.4.0 公开样例 QA",
+        "# Resume Master v3.4.3 公开样例 QA",
         "",
         "数据来源：仓库内虚构样例。本报告只脱敏本机路径，不改写检查状态，也不声称自动证明事实真实。",
         "",
