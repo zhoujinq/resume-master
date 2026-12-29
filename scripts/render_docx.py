@@ -155,8 +155,26 @@ def inline(paragraph, text, size=BODY_PT, family=SANS, color=BODY):
             set_run(paragraph.add_run(part), size, family, color=color)
 
 
+LINK_SCHEME = re.compile(r"(?:https?://|mailto:|tel:)", re.IGNORECASE | re.ASCII)
+
+
+def safe_link_target(url):
+    """只把完整的网页、邮箱和电话地址写成超链接；其余内容保留为普通文字。"""
+    if not isinstance(url, str):
+        return None
+    target = xml_text(url).strip()
+    match = LINK_SCHEME.match(target)
+    if not match or not target[match.end():].strip():
+        return None
+    return target
+
+
 def hyperlink(paragraph, text, url, size, color=BLACK):
-    rid = paragraph.part.relate_to(xml_text(url).strip(), RT.HYPERLINK, is_external=True)
+    target = safe_link_target(url)
+    if target is None:
+        set_run(paragraph.add_run(xml_text(text)), size, SANS, color=color)
+        return
+    rid = paragraph.part.relate_to(target, RT.HYPERLINK, is_external=True)
     node = OxmlElement("w:hyperlink")
     node.set(qn("r:id"), rid)
     run = OxmlElement("w:r")
@@ -301,11 +319,7 @@ def add_header(doc, meta, base):
         if isinstance(value, dict):
             target = value.get("u") or value.get("url")
             label = value.get("t") or target
-            if target is None or not str(target).strip():
-                # 没有可用链接时按普通文字输出，避免生成 Target 为空的超链接
-                set_run(contact.add_run(xml_text(label)), 8, SANS, color=MUTED)
-            else:
-                hyperlink(contact, label, target, 8, color=MUTED)
+            hyperlink(contact, label, target, 8, color=MUTED)
         else:
             set_run(contact.add_run(xml_text(value)), 8, SANS, color=MUTED)
 
@@ -323,8 +337,8 @@ def add_header(doc, meta, base):
                 set_run(run, 8, SANS, bold=True, color=INK)
                 set_run(links.add_run(" "), 8, SANS, bold=True, color=INK)
             label = str(item.get("label") or "").strip()
-            url = str(item.get("url") or item.get("u") or "")
-            text = (label + " " if label else "") + str(item.get("short") or url)
+            url = item.get("url") or item.get("u") or ""
+            text = (label + " " if label else "") + str(item.get("short") or url or "")
             hyperlink(links, text, url, 8)
 
 
@@ -363,7 +377,7 @@ def add_item(doc, item, base, project=False, page_index=1, first=False):
         set_run(line.add_run(xml_text(item["role"])), 8.5, SANS, color=MUTED)
     line.add_run()._r.append(OxmlElement("w:tab"))
     if item.get("url"):
-        hyperlink(line, str(item["url"]), str(item["url"]), 8.5)
+        hyperlink(line, str(item["url"]), item["url"], 8.5)
         if item.get("date"):
             set_run(line.add_run("  "), 8, SERIF, color=DATE_GRAY)
     if item.get("date"):

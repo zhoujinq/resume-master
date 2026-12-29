@@ -125,7 +125,7 @@ def mask_prose(value):
 
 def number_tokens(text):
     normalized_text = unicodedata.normalize("NFKC", plain(text))
-    return Counter(re.findall(r"\d+(?:\.\d+)*(?:%)?", normalized_text))
+    return Counter(re.findall(r"(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)*(?:%)?", normalized_text))
 
 
 def audit_content(data, baseline=None):

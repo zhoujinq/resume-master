@@ -14,7 +14,8 @@ import yaml
 
 STATUSES = {"confirmed", "authorized", "provisional"}
 OWNERSHIPS = {"personal", "team", "assisted", "demo"}
-NUMBER = re.compile(r"\d+(?:[.:/]\d+)*%?")
+# 千分位数字作为一个整体，避免 1,200 被拆成 1 和 200。
+NUMBER = re.compile(r"(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:[.:/]\d+)*%?")
 INDEPENDENT = re.compile(r"独立|主导")
 DEMO_WORD = re.compile(r"演示|示例|虚构")
 
@@ -41,6 +42,25 @@ def iter_bullets(data):
                 continue
             for bi, bullet in enumerate(as_list(item.get("bullets"))):
                 yield f"sections[{si}].items[{ii}].bullets[{bi}]", bullet
+
+
+def _number_in_statements(token, statements):
+    """兼容百分比等紧邻写法，但不从完整数字或千分位数字中间截取。"""
+    normalized = unicodedata.normalize("NFKC", str(statements or ""))
+    positions = [index for index, char in enumerate(normalized) if not re.match(r"\s", char)]
+    compact = "".join(normalized[index] for index in positions)
+    grouped = [m.span() for m in re.finditer(r"(?<!\d)\d{1,3}(?:,\d{3})+(?!\d)", normalized)]
+    pattern = re.compile(r"(?<![\d.:/])" + re.escape(token) + r"(?![\d]|[.:/]\d)")
+    for match in pattern.finditer(compact):
+        start = positions[match.start()]
+        end = positions[match.end() - 1] + 1
+        if any(gs < start < ge or gs < end < ge for gs, ge in grouped):
+            continue
+        # 原文中用逗号和空白分开的数字，不能拼成一个千分位数字。
+        if "," in token and normalized[start:end] != token:
+            continue
+        return True
+    return False
 
 
 def validate_resume(data):
@@ -146,7 +166,7 @@ def validate_resume(data):
             token = norm(number)
             if token in statement_numbers:
                 continue
-            if not re.search(r"(?<![\d.:/])" + re.escape(token) + r"(?![\d]|[.:/]\d)", norm(statements)):
+            if not _number_in_statements(token, statements):
                 errors.append(f"{path}: 数字 {number} 未在引用事实中出现")
         owners = {fact.get("ownership") for fact in linked if isinstance(fact.get("ownership"), str)}
         if INDEPENDENT.search(text) and "personal" not in owners and owners & {"assisted", "team"}:

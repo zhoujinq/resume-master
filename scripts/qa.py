@@ -32,6 +32,14 @@ def _evidence_module():
     return module
 
 
+def _render_module():
+    path = Path(__file__).with_name("render_docx.py")
+    spec = importlib.util.spec_from_file_location("resume_qa_render", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _content_module():
     path = Path(__file__).with_name("content_audit.py")
     spec = importlib.util.spec_from_file_location("resume_content_audit_qa", path)
@@ -81,12 +89,12 @@ def content_atoms(data):
     for key in ("name", "role"):
         add(meta.get(key))
     for value in _as_list(meta.get("contact")):
-        add(value.get("t") if isinstance(value, dict) else value)
+        add((value.get("t") or value.get("u") or value.get("url")) if isinstance(value, dict) else value)
     for item in _as_list(meta.get("links")):
         if not isinstance(item, dict):
             continue
         add(item.get("label"))
-        add(item.get("url") or item.get("u"))
+        add(item.get("short") or item.get("url") or item.get("u"))
     for section in _as_list(data.get("sections")):
         if not isinstance(section, dict):
             continue
@@ -453,26 +461,50 @@ def run(args):
         bad_colors = sorted(colors - ALLOWED_COLORS)
         add("正文与强调色", "core", "FAIL" if bad_colors else "PASS", f"实际={[hex(c) for c in sorted(colors)]}；越界={[hex(c) for c in bad_colors]}")
         meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
-        urls = [str(item.get("url") or item.get("u")) for item in _as_list(meta.get("links")) if isinstance(item, dict)]
+        renderer = _render_module()
+
+        def expected_link(value):
+            # 明确配置了无效链接时仍保留该值，验收时报错，提醒用户修正。
+            return renderer.safe_link_target(value) or str(value)
+
+        urls = [expected_link(item.get("url") or item.get("u")) for item in _as_list(meta.get("links")) if isinstance(item, dict)]
         urls += [
-            str(item["url"])
+            expected_link(item["url"])
             for section in _as_list(data.get("sections")) if isinstance(section, dict)
             for item in _as_list(section.get("items")) if isinstance(item, dict) and item.get("url")
         ]
-        expected_links = set(urls) | {str(v.get("u") or v.get("url")) for v in _as_list(meta.get("contact")) if isinstance(v, dict)}
+        expected_links = set(urls)
+        for value in _as_list(meta.get("contact")):
+            if isinstance(value, dict):
+                target = value.get("u") or value.get("url")
+                if target and renderer.xml_text(target).strip():
+                    expected_links.add(expected_link(target))
+
+        def check_links(found_links, label):
+            checked = link_check(expected_links, found_links, label)
+            invalid = sorted(link for link in set(expected_links) | set(found_links) if not renderer.safe_link_target(link))
+            if invalid:
+                checked["status"] = "FAIL"
+                checked["detail"] += f"；无效链接={invalid}"
+            return checked
+
         found = _link_map(pdf)
-        result = link_check(expected_links, found, "URL")
+        result = check_links(found, "URL")
         add("PDF 真实链接", "core", result["status"], result["detail"])
         if docx_readable:
             try:
                 with zipfile.ZipFile(args.docx) as archive:
-                    rels = archive.read("word/_rels/document.xml.rels").decode("utf-8")
-                found_docx = set(re.findall(r'Target="(https?://[^"]+|mailto:[^"]+)"', rels))
-            except (zipfile.BadZipFile, KeyError, UnicodeDecodeError, OSError) as exc:
+                    rels = etree.fromstring(archive.read("word/_rels/document.xml.rels"))
+                found_docx = {
+                    rel.get("Target") or ""
+                    for rel in rels
+                    if rel.get("Type", "").endswith("/hyperlink")
+                }
+            except (zipfile.BadZipFile, KeyError, UnicodeDecodeError, OSError, etree.XMLSyntaxError) as exc:
                 add("DOCX 真实链接", "core", "FAIL", f"DOCX 关系部件无法读取：{exc}")
                 add("链接双端同步", "core", "NOT_RUN", "DOCX 关系部件无法读取")
             else:
-                result = link_check(expected_links, found_docx, "DOCX URL")
+                result = check_links(found_docx, "DOCX URL")
                 add("DOCX 真实链接", "core", result["status"], result["detail"])
                 missing_pdf = set(found_docx) - set(found)
                 if not expected_links and not found_docx and not found:
