@@ -184,7 +184,7 @@ def state_from_data(data, source_dir: Path, pdf_path: Path):
     pages = [page for page in pages if page]
     return {
         "schema": "resume-editor-state/v1",
-        "revision": str((data.get("delivery") if isinstance(data.get("delivery"), dict) else {}).get("version") or "v3.3.0") + "-微调.1",
+        "revision": str((data.get("delivery") if isinstance(data.get("delivery"), dict) else {}).get("version") or ("v" + VERSION)) + "-微调.1",
         "accent": "#2F5BEA",
         "base": {"yamlSha256": "", "pdfSha256": sha256(pdf_path)},
         "photo": photo_state(meta, source_dir),
