@@ -13,23 +13,21 @@
 """
 import argparse
 import datetime
+import importlib.util
 import io
 import os
 import sys
 from pathlib import Path
 
+_path_guard_spec = importlib.util.spec_from_file_location("resume_path_guard", Path(__file__).with_name("path_guard.py"))
+_path_guard = importlib.util.module_from_spec(_path_guard_spec)
+_path_guard_spec.loader.exec_module(_path_guard)
+same_file = _path_guard.same_file
+
 
 def fail(message):
     print(f"FAIL {message}", file=sys.stderr)
     return 1
-
-
-def _same_file(master, out):
-    # 硬链接与 master 路径不同但指向同一份数据，resolve() 比较发现不了，必须按文件身份判断。
-    try:
-        return os.path.samefile(master, out)
-    except OSError:
-        return master.resolve() == out.resolve()
 
 
 def main():
@@ -46,7 +44,7 @@ def main():
         return fail(f"master 不存在: {args.master}")
     if not master.is_file():
         return fail(f"master 不是文件: {args.master}")
-    if out.exists() and _same_file(master, out):
+    if same_file(master, out):
         return fail(f"目标与 master 是同一文件，拒绝覆盖 master: {args.out}")
     if out.exists() and not args.force:
         return fail(f"目标已存在，拒绝覆盖: {args.out}（确需覆盖加 --force）")

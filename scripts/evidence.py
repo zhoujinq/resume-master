@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import re
 import sys
@@ -11,6 +12,11 @@ import unicodedata
 from pathlib import Path
 
 import yaml
+
+_path_guard_spec = importlib.util.spec_from_file_location("resume_path_guard", Path(__file__).with_name("path_guard.py"))
+_path_guard = importlib.util.module_from_spec(_path_guard_spec)
+_path_guard_spec.loader.exec_module(_path_guard)
+refuse_overwrite = _path_guard.refuse_overwrite
 
 STATUSES = {"confirmed", "authorized", "provisional"}
 OWNERSHIPS = {"personal", "team", "assisted", "demo"}
@@ -317,6 +323,8 @@ def main():
     parser.add_argument("yaml", type=Path)
     parser.add_argument("--json", type=Path, help="可选：写入结构化校验结果")
     args = parser.parse_args()
+    if refuse_overwrite([args.yaml], [args.json]):
+        return 1
     try:
         data = load_yaml_mapping(args.yaml)
     except ValueError as exc:

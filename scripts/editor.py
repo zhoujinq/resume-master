@@ -17,6 +17,11 @@ from pathlib import Path
 import fitz
 import yaml
 
+_path_guard_spec = importlib.util.spec_from_file_location("resume_path_guard", Path(__file__).with_name("path_guard.py"))
+_path_guard = importlib.util.module_from_spec(_path_guard_spec)
+_path_guard_spec.loader.exec_module(_path_guard)
+conflict_message = _path_guard.conflict_message
+
 VERSION = "3.3.0"
 INLINE = re.compile(r"(\[\[.*?\]\]|\*\*.*?\*\*)")
 DEFAULTS = {
@@ -231,8 +236,28 @@ def build_editor(yaml_path, pdf_path, qa_path, output_path, docx_path=None):
     pdf_path = Path(pdf_path)
     qa_path = Path(qa_path)
     output_path = Path(output_path)
+
+    def check_output(inputs):
+        conflict = conflict_message(inputs, [output_path])
+        if conflict:
+            raise ValueError(conflict)
+
+    default_docx = pdf_path.with_suffix(".docx")
+    root = Path(__file__).resolve().parents[1]
+    check_output([
+        yaml_path, pdf_path, qa_path,
+        docx_path or (default_docx if default_docx.is_file() else None),
+        root / "assets/editor-template.html",
+        root / "assets/editor-runtime.js",
+        root / "assets/vendor/jszip.min.js",
+        root / "licenses/jszip-LICENSE",
+    ])
     data = qa_module_evidence_loader()(yaml_path)
     validate_freeze(data, pdf_path, qa_path)
+    meta = data.get("meta") or {}
+    if isinstance(meta, dict) and meta.get("photo"):
+        photo = Path(str(meta["photo"])).expanduser()
+        check_output([photo if photo.is_absolute() else yaml_path.parent / photo])
     state = state_from_data(data, yaml_path.parent, pdf_path)
     state["base"]["yamlSha256"] = sha256(yaml_path)
     docx_path = Path(docx_path) if docx_path else pdf_path.with_suffix(".docx")
@@ -252,7 +277,6 @@ def build_editor(yaml_path, pdf_path, qa_path, output_path, docx_path=None):
     else:
         state["base"]["docxSha256"] = ""
         state["base"]["docxBase64"] = ""
-    root = Path(__file__).resolve().parents[1]
     template = (root / "assets/editor-template.html").read_text(encoding="utf-8")
     runtime = (root / "assets/editor-runtime.js").read_text(encoding="utf-8")
     jszip = (root / "assets/vendor/jszip.min.js").read_text(encoding="utf-8")

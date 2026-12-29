@@ -14,6 +14,11 @@ from pathlib import Path
 
 import yaml
 
+_path_guard_spec = importlib.util.spec_from_file_location("resume_path_guard", Path(__file__).with_name("path_guard.py"))
+_path_guard = importlib.util.module_from_spec(_path_guard_spec)
+_path_guard_spec.loader.exec_module(_path_guard)
+refuse_overwrite = _path_guard.refuse_overwrite
+
 
 STRUCTURAL_RULES = [
     {
@@ -255,6 +260,8 @@ def main():
     parser.add_argument("--baseline", type=Path, help="纯润色前的 YAML；只允许 bullet.text 与表达层变化")
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
+    if refuse_overwrite([args.yaml, args.baseline], [args.json]):
+        return 1
     loader = _evidence_loader()
     try:
         data = loader(args.yaml)

@@ -18,6 +18,11 @@ import yaml
 from lxml import etree
 from PIL import Image, ImageChops
 
+_path_guard_spec = importlib.util.spec_from_file_location("resume_path_guard", Path(__file__).with_name("path_guard.py"))
+_path_guard = importlib.util.module_from_spec(_path_guard_spec)
+_path_guard_spec.loader.exec_module(_path_guard)
+refuse_overwrite = _path_guard.refuse_overwrite
+
 ALLOWED_SIZES = {8.0, 8.5, 9.5, 10.0, 10.5, 13.0, 34.0}
 ALLOWED_COLORS = {0x000000, 0x2F5BEA, 0x141519, 0x2B3038, 0x5A6069, 0x857F74}
 PLACEHOLDERS = ("【待补】", "【待确认】", "TODO", "TBD", "待定", "xxx")
@@ -396,6 +401,9 @@ def report_markdown(source, checks):
 
 
 def run(args):
+    inputs = [args.yaml, args.pdf, args.docx, args.repeat_pdf, args.word_export_log, args.edit_undo_evidence, *args.visual_evidence]
+    if refuse_overwrite(inputs, [args.report_json, args.report_md]):
+        return 1
     try:
         data = _evidence_module().load_yaml_mapping(args.yaml)
     except ValueError as exc:

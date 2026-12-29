@@ -4,9 +4,15 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import re
 from pathlib import Path, PureWindowsPath
+
+_path_guard_spec = importlib.util.spec_from_file_location("resume_path_guard", Path(__file__).with_name("path_guard.py"))
+_path_guard = importlib.util.module_from_spec(_path_guard_spec)
+_path_guard_spec.loader.exec_module(_path_guard)
+refuse_overwrite = _path_guard.refuse_overwrite
 
 DRIVE_PATH = re.compile(r"^[A-Za-z]:[\\/]")
 
@@ -75,6 +81,8 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--release-evidence", action="store_true", help="仅 v3.4.0 发布时使用：附加本轮已实测的影子与边界结论")
     args = parser.parse_args()
+    if refuse_overwrite([args.qa_json], [args.output]):
+        return 1
     report = json.loads(args.qa_json.read_text(encoding="utf-8"))
     args.output.write_text(render_public_report(report, include_release_evidence=args.release_evidence), encoding="utf-8")
     print(f"OK  {args.output}")

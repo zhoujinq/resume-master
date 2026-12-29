@@ -22,6 +22,11 @@ from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.shared import Mm
 from PIL import Image
 
+_path_guard_spec = importlib.util.spec_from_file_location("resume_path_guard", Path(__file__).with_name("path_guard.py"))
+_path_guard = importlib.util.module_from_spec(_path_guard_spec)
+_path_guard_spec.loader.exec_module(_path_guard)
+refuse_overwrite, conflict_message = _path_guard.refuse_overwrite, _path_guard.conflict_message
+
 SERIF = "思源宋体"
 SANS = "思源黑体"
 ACCENT = "2F5BEA"
@@ -476,8 +481,63 @@ def word_powershell_env(environ=None, windows=None):
     return env
 
 
+def _pdf_outputs(pdf, repeat_pdf=None, subset_fonts=True):
+    """Word 导出及其后处理会写入的全部文件。"""
+    if not pdf:
+        return [repeat_pdf] if repeat_pdf else []
+    pdf = Path(pdf)
+    outputs = [pdf]
+    if pdf.name:
+        outputs.append(pdf.with_suffix(".word-export.json"))
+    if repeat_pdf:
+        outputs.append(Path(repeat_pdf))
+    if subset_fonts:
+        for path in (pdf, Path(repeat_pdf) if repeat_pdf else None):
+            if path is not None and path.name:
+                outputs.append(path.with_name(path.stem + ".subset.tmp.pdf"))
+    return outputs
+
+
+def _word_path(path):
+    # Word 导出进程以仓库根目录为工作目录。
+    root = Path(__file__).resolve().parents[1]
+    return root / Path(path)
+
+
+def _image_inputs(data, base):
+    images = []
+
+    def collect(mapping, key):
+        if isinstance(mapping, dict):
+            try:
+                path = resolve(base, mapping.get(key))
+            except (OSError, RuntimeError, ValueError):
+                return
+            if path is not None:
+                images.append(path)
+
+    meta = data.get("meta") or {}
+    collect(meta, "photo")
+    if isinstance(meta, dict) and isinstance(meta.get("links"), list):
+        for link in meta["links"]:
+            collect(link, "icon")
+    sections = data.get("sections") or []
+    if isinstance(sections, list):
+        for section in sections:
+            if isinstance(section, dict) and isinstance(section.get("items"), list):
+                for item in section["items"]:
+                    collect(item, "logo")
+    return images
+
+
 def export_pdf_with_word(docx, pdf, repeat_pdf=None, subset_fonts=True):
     script = Path(__file__).with_name("export_word.ps1")
+    conflict = conflict_message(
+        [_word_path(docx)],
+        [_word_path(path) for path in _pdf_outputs(pdf, repeat_pdf, subset_fonts)],
+    )
+    if conflict:
+        raise SystemExit(f"FAIL {conflict}")
     log_path = Path(pdf).with_suffix(".word-export.json")
     command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), str(docx), str(pdf)]
     if repeat_pdf:
@@ -606,8 +666,21 @@ def main():
     parser.add_argument("--repeat-pdf", type=Path)
     parser.add_argument("--no-subset-fonts", action="store_true", help="诊断用：保留 Word 原始嵌入字体")
     args = parser.parse_args()
+    pdf_outputs = _pdf_outputs(args.pdf, args.repeat_pdf, subset_fonts=not args.no_subset_fonts)
+    word_outputs = []
+    if args.pdf and args.repeat_pdf:
+        word_outputs = [_word_path(path) for path in pdf_outputs]
+    if refuse_overwrite([args.yaml], [args.output, *pdf_outputs, *word_outputs]):
+        return 1
+    if word_outputs:
+        # 生成的 DOCX 是 Word 导出的输入，不能被后续 PDF 或日志覆盖。
+        if refuse_overwrite([args.output, _word_path(args.output)], [*pdf_outputs, *word_outputs]):
+            return 1
     try:
         data = _module("evidence").load_yaml_mapping(args.yaml)
+        images = _image_inputs(data, args.yaml.resolve().parent)
+        if refuse_overwrite(images, [args.output, *pdf_outputs, *word_outputs]):
+            return 1
         build_docx(data, args.output, args.yaml.resolve().parent)
     except (ValueError, OSError) as exc:
         print(f"FAIL {exc}", file=sys.stderr)

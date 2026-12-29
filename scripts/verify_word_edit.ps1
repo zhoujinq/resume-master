@@ -6,6 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'path_guard.ps1')
 if ($PSVersionTable.PSVersion.Major -lt 6) {
     $systemUtility = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1'
     if (Test-Path -LiteralPath $systemUtility) { Import-Module -Name $systemUtility -Force -ErrorAction Stop }
@@ -21,6 +22,7 @@ function Get-TextHash([string]$Text) {
 }
 try {
     $source = (Resolve-Path -LiteralPath $Docx).Path
+    Assert-ResumeDistinctOutput $source @([System.IO.Path]::GetFullPath($EvidencePath))
     $sourceBefore = (Get-FileHash -Algorithm SHA256 -LiteralPath $source).Hash.ToLowerInvariant()
     $copy = Join-Path ([System.IO.Path]::GetTempPath()) ("resume-edit-undo-" + [Guid]::NewGuid().ToString('N') + '.docx')
     Copy-Item -LiteralPath $source -Destination $copy

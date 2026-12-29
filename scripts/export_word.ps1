@@ -6,6 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'path_guard.ps1')
 if ($PSVersionTable.PSVersion.Major -lt 6) {
     $systemUtility = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1'
     if (Test-Path -LiteralPath $systemUtility) { Import-Module -Name $systemUtility -Force -ErrorAction Stop }
@@ -18,6 +19,7 @@ try {
     $repeatFull = if ($RepeatPdf) { [System.IO.Path]::GetFullPath($RepeatPdf) } else { $null }
     if (-not $LogPath) { $LogPath = [System.IO.Path]::ChangeExtension($pdfFull, '.word-export.json') }
     $logFull = [System.IO.Path]::GetFullPath($LogPath)
+    Assert-ResumeDistinctOutput $docxFull @($pdfFull, $repeatFull, $logFull)
     $word = New-Object -ComObject Word.Application
     $word.Visible = $false
     $word.DisplayAlerts = 0
@@ -56,7 +58,16 @@ try {
     [Console]::Out.Write($json)
 }
 catch {
+    $canWriteLog = $false
     if ($LogPath) {
+        try {
+            $guardInput = $docxFull
+            if (-not $guardInput) { $guardInput = [System.IO.Path]::GetFullPath($Docx) }
+            $canWriteLog = -not (Test-ResumeSameFile $guardInput ([System.IO.Path]::GetFullPath($LogPath)))
+        }
+        catch { $canWriteLog = $false }
+    }
+    if ($canWriteLog) {
         $failure = [ordered]@{ exporter = 'Microsoft.Office.Interop.Word'; input = $Docx; output = $Pdf; exit_code = 1; error = $_.Exception.Message }
         [System.IO.File]::WriteAllText([System.IO.Path]::GetFullPath($LogPath), ($failure | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
     }
