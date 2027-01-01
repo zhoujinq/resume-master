@@ -22,7 +22,7 @@ _path_guard = importlib.util.module_from_spec(_path_guard_spec)
 _path_guard_spec.loader.exec_module(_path_guard)
 conflict_message = _path_guard.conflict_message
 
-VERSION = "3.4.3"
+VERSION = "3.4.4"
 INLINE = re.compile(r"(\[\[.*?\]\]|\*\*.*?\*\*)")
 DEFAULTS = {
     "name": {"font": "serif", "size": 34, "line": 40, "before": 0, "after": 6},

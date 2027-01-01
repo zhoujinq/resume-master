@@ -1,4 +1,4 @@
-/* resume-master v3.4.3 editor runtime. No network dependency. */
+/* resume-master v3.4.4 editor runtime. No network dependency. */
 (function (root, factory) {
   const api = factory();
   if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -213,7 +213,7 @@
     const source = input && typeof input === "object" ? input : {};
     const result = {
       schema: "resume-editor-state/v1",
-      revision: String(source.revision || "v3.4.3-微调.1").slice(0, 60),
+      revision: String(source.revision || "v3.4.4-微调.1").slice(0, 60),
       accent: normalizeColor(source.accent, "#2F5BEA"),
       base: source.base && typeof source.base === "object" ? {
         yamlSha256: String(source.base.yamlSha256 || ""), pdfSha256: String(source.base.pdfSha256 || ""),
@@ -454,7 +454,7 @@
     const contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + (photoInfo ? '<Default Extension="' + photoInfo.extension + '" ContentType="image/' + (photoInfo.extension === "jpg" ? "jpeg" : "png") + '"/>' : "") + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>';
     const documentRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + relationships.items.map(function (item) { return '<Relationship Id="' + item.id + '" Type="' + item.type + '" Target="' + xmlEscape(item.target) + '"' + (item.mode ? ' TargetMode="' + item.mode + '"' : "") + "/>"; }).join("") + "</Relationships>";
     const rootRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>';
-    const core = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>封板后微调简历</dc:title><dc:creator>resume-master v3.4.3</dc:creator><cp:lastModifiedBy>resume-master v3.4.3</cp:lastModifiedBy><dc:description>派生编辑；YAML ' + xmlEscape(state.base.yamlSha256 || "") + "；PDF " + xmlEscape(state.base.pdfSha256 || "") + "</dc:description></cp:coreProperties>";
+    const core = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>封板后微调简历</dc:title><dc:creator>resume-master v3.4.4</dc:creator><cp:lastModifiedBy>resume-master v3.4.4</cp:lastModifiedBy><dc:description>派生编辑；YAML ' + xmlEscape(state.base.yamlSha256 || "") + "；PDF " + xmlEscape(state.base.pdfSha256 || "") + "</dc:description></cp:coreProperties>";
     zip.file("[Content_Types].xml", contentTypes);
     zip.file("_rels/.rels", rootRels);
     zip.file("word/document.xml", documentXml);
@@ -488,13 +488,92 @@
     let saveTimer = null;
     const storageKey = "resume-master-editor:" + String(initial.base.pdfSha256 || "local").slice(0, 20);
     const $ = function (id) { return document.getElementById(id); };
+
+    const backupPrefix = storageKey + ".unreadable.";
+    let unreadableNotice = "";
+    let downloadableRaw = null;
+    let storageReadFailed = false;
+
+    function classifyStored(raw) {
+      if (raw == null || raw === "") return "empty";
+      try {
+        const parsed = JSON.parse(raw);
+        const candidate = normalizeState(parsed);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && sameBase(candidate, initial) && sameStructure(candidate, initial) && candidate.pages.length) return "usable";
+        return "unreadable";
+      } catch (error) {
+        return "unreadable";
+      }
+    }
+
+    function backupAlreadyHas(raw) {
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (key && key.indexOf(backupPrefix) === 0 && localStorage.getItem(key) === raw) return true;
+      }
+      return false;
+    }
+
+    function backupUnreadable(raw) {
+      if (backupAlreadyHas(raw)) return;
+      const key = backupPrefix + Date.now() + "." + Math.random().toString(16).slice(2);
+      localStorage.setItem(key, raw);
+      if (localStorage.getItem(key) !== raw) throw new Error("备份核对失败");
+    }
+
+    function showDownload(raw) {
+      downloadableRaw = raw;
+      let link = document.getElementById("unreadableBackupDownload");
+      if (!link) {
+        link = document.createElement("a");
+        link.id = "unreadableBackupDownload";
+        link.href = "#";
+        link.textContent = "下载无法读取的原文";
+        link.style.marginLeft = "8px";
+        const statusEl = $("status");
+        statusEl.parentNode.insertBefore(link, statusEl.nextSibling);
+        link.addEventListener("click", function (event) {
+          event.preventDefault();
+          if (downloadableRaw == null) return;
+          download(downloadableRaw, "resume-master-unreadable-backup.txt", "text/plain;charset=utf-8");
+        });
+      }
+      link.hidden = false;
+    }
+
+    function preserveUnreadableBeforeWrite() {
+      if (storageReadFailed) {
+        status("无法读取本地编辑数据，已停止覆盖。请刷新后再试。", true);
+        return false;
+      }
+      const current = localStorage.getItem(storageKey);
+      if (classifyStored(current) !== "unreadable") return true;
+      try {
+        backupUnreadable(current);
+      } catch (error) {
+        downloadableRaw = current;
+        showDownload(current);
+        status("无法读取的原文备份失败，已停止覆盖。原文仍保留在本机。", true);
+        return false;
+      }
+      showDownload(current);
+      unreadableNotice = "无法读取的原文已备份，可以下载。";
+      return true;
+    }
     try {
       const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const candidate = normalizeState(JSON.parse(saved));
-        if (sameBase(candidate, initial) && sameStructure(candidate, initial) && candidate.pages.length) state = candidate;
+      const kind = classifyStored(saved);
+      if (kind === "usable") {
+        state = normalizeState(JSON.parse(saved));
+      } else if (kind === "unreadable") {
+        unreadableNotice = "本地编辑数据无法读取，已显示封板原版。继续修改或重置前会先备份原文。";
+        downloadableRaw = saved;
       }
-    } catch (error) { console.warn("无法恢复本地编辑状态", error); }
+    } catch (error) {
+      console.warn("无法恢复本地编辑状态", error);
+      storageReadFailed = true;
+      unreadableNotice = "无法读取本地编辑数据，已停止自动覆盖。";
+    }
 
     function status(message, warning) {
       $("status").textContent = message;
@@ -573,9 +652,12 @@
       clearTimeout(saveTimer);
       saveTimer = setTimeout(function () {
         try {
+          if (!preserveUnreadableBeforeWrite()) return;
           localStorage.setItem(storageKey, JSON.stringify(state));
           const time = new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
-          status("已自动保存 · " + time, false);
+          if (unreadableNotice) status(unreadableNotice + " 已自动保存 · " + time, false);
+          else status("已自动保存 · " + time, false);
+          if (classifyStored(localStorage.getItem(storageKey)) === "usable") unreadableNotice = "";
         } catch (error) { status("自动保存失败，请立即备份编辑数据", true); }
       }, 180);
     }
@@ -771,6 +853,12 @@
     });
     $("resetAll").addEventListener("click", function () {
       if (!confirm("放弃当前微调并恢复到封板原版？已导出的文件不受影响。")) return;
+      try {
+        if (!preserveUnreadableBeforeWrite()) return;
+      } catch (error) {
+        status("无法读取本地编辑数据，已停止重置，原文仍保留。", true);
+        return;
+      }
       state = normalizeState(initialData);
       try { localStorage.removeItem(storageKey); } catch (error) { console.warn(error); }
       render();
@@ -779,7 +867,12 @@
     });
 
     render();
-    status("可直接编辑 · 修改后自动保存在本机", false);
+    if (unreadableNotice) {
+      status(unreadableNotice, true);
+      if (downloadableRaw != null) showDownload(downloadableRaw);
+    } else {
+      status("可直接编辑 · 修改后自动保存在本机", false);
+    }
     const instance = { getState: function () { return syncFromDom(); }, reset: function () { state = normalizeState(initialData); render(); }, save: save, sync: syncFromDom, render: render, updateWarnings: updateWarnings };
     window.ResumeEditor.instance = instance;
     return instance;
