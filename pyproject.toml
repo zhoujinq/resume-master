@@ -1,6 +1,6 @@
 [project]
 name = "resume-master"
-version = "3.4.4"
+version = "3.4.5"
 description = "Evidence-first Chinese resume workflow with Word-sealed production and a post-freeze single-file editor"
 requires-python = ">=3.10"
 dependencies = [
